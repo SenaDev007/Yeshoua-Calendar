@@ -57,9 +57,9 @@ workflows:
         - push
       branch_patterns:
         - pattern: main
-          include: source
+          include: true
         - pattern: master
-          include: source
+          include: true
       cancel_previous_builds: true
     scripts:
       - name: Récupérer les dépendances Flutter
@@ -122,7 +122,6 @@ workflows:
         # artifact téléchargeable — l'upload est juste sauté.
         credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
         track: internal
-        submit_as_review: false
         # Promotion automatique internal → alpha après validation (facultatif) :
         # release_promotion:
         #   track: alpha
