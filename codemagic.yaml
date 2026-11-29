@@ -110,12 +110,16 @@ workflows:
       - build/**/outputs/**/mapping.txt
       - build/**/outputs/**/output-metadata.json
     publishing:
-      email:
-        recipients:
-          - $EMAIL_PUBLICATION
-        notify:
-          success: true
-          failure: true
+      # Notifications email — décommentez et renseignez une adresse réelle
+      # (ou une variable d'environnement Codemagic contenant une adresse)
+      # pour recevoir le statut des builds. Laissez commenté tant que la
+      # variable n'est pas définie, sinon Codemagic rejette « null ».
+      # email:
+      #   recipients:
+      #     - votre.adresse@example.com
+      #   notify:
+      #     success: true
+      #     failure: true
       google_play:
         # JSON du compte de service Google Play Console (variable de type
         # « file » dans Codemagic). Si absent, l'AAB reste disponible en
