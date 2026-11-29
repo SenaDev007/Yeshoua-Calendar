@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
@@ -24,6 +25,28 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
   /// (203 États et territoires, hors connexion), un filtre est indispensable.
   final _recherche = TextEditingController();
   String _filtre = '';
+
+  /// VERSION DYNAMIQUE (demande utilisateur) : lue depuis la plateforme
+  /// via package_info_plus — suit pubspec.yaml, jamais codée en dur.
+  String _version = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _chargerVersion();
+  }
+
+  Future<void> _chargerVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() => _version =
+            'Version ${info.version} (build ${info.buildNumber})');
+      }
+    } catch (_) {
+      // Plateforme sans informations de version : la ligne reste masquée.
+    }
+  }
 
   @override
   void dispose() {
@@ -430,7 +453,7 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
                     const SizedBox(width: 14),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
                           '${AppConfig.nomApp}',
                           style: TextStyle(
@@ -447,6 +470,19 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
                             fontSize: 12,
                           ),
                         ),
+                        // Version lue DYNAMIQUEMENT depuis la plateforme
+                        // (package_info_plus) — jamais codée en dur.
+                        if (_version.isNotEmpty) ...[
+                          SizedBox(height: 2),
+                          Text(
+                            _version,
+                            style: TextStyle(
+                              color: AppColors.orFonce,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],

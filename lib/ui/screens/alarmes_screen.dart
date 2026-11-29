@@ -76,10 +76,13 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Deux rendez-vous avec l\u2019Éternel dans la journée biblique '
-                '+ vos alarmes personnalisées. Le RHEMA du soir suit le '
-                'coucher du soleil RÉEL de votre position — jamais une heure '
-                'fixe. Elles fonctionnent même quand l\u2019application est '
+                'TROIS rendez-vous de prière dans la journée biblique — le '
+                'matin, l\u2019après-midi (Mincha) et le soir au coucher du '
+                'soleil RÉEL de votre position — plus la MÉDITATION des '
+                'Saintes Écritures et vos alarmes personnalisées. Comme '
+                'Daniel qui priait trois fois par jour (Daniel 6:11), '
+                'l\u2019Éternel est rencontré matin, après-midi et soir. '
+                'Elles fonctionnent même quand l\u2019application est '
                 'fermée, et vibrent même téléphone en silencieux.',
                 style: const TextStyle(
                   color: AppColors.grisSecondaire,
@@ -313,10 +316,82 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
       BuildContext context, WidgetRef ref, AlarmeAffichee alarme) {
     final couleur = AppColors.depuisHex(alarme.couleurHex);
     final controleur = TextEditingController(text: alarme.prefs.message);
+    return _fondGifAlarme(
+      alarme,
+      couleur,
+      _contenuCarteAlarme(context, ref, alarme, couleur, controleur),
+    );
+  }
 
+  /// HABILLAGE de la carte : le GIF animé de la prière posé EN FOND
+  /// (demande utilisateur — même technique que la carte héro de
+  /// l'accueil), couvert d'un voile blanc dégradé LÉGÈREMENT opaque qui
+  /// laisse voir l'animation tout en garantissant la lisibilité parfaite
+  /// des textes sombres (§11).
+  Widget _fondGifAlarme(
+      AlarmeAffichee alarme, Color couleur, Widget contenu) {
+    final gif = alarme.gifFond;
+    if (gif.isEmpty) {
+      return CarteCeleste(
+        bordure: alarme.prefs.activee ? couleur.withValues(alpha: 0.45) : null,
+        enfant: contenu,
+      );
+    }
+    // Voiles calibrés par GIF : les GIFs sombres (méditation, nuit)
+    // reçoivent un voile plus dense en haut (zone du titre) et plus léger
+    // au milieu (l'animation reste visible) ; les GIFs clairs (jour,
+    // zénith) l'inverse.
+    final voile = switch (alarme.type) {
+      TypeAlarme.meditation || TypeAlarme.rhemaSoir =>
+        const [0.88, 0.64, 0.78],
+      _ => const [0.78, 0.58, 0.80],
+    };
     return CarteCeleste(
       bordure: alarme.prefs.activee ? couleur.withValues(alpha: 0.45) : null,
-      enfant: Column(
+      padding: EdgeInsets.zero,
+      enfant: ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: Stack(
+          children: [
+            // ── Animation de la prière en fond plein-carton ──
+            Positioned.fill(
+              child: Image.asset(
+                gif,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
+            ),
+            // ── Voile dégradé : lisibilité des textes ──
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.blanc.withValues(alpha: voile[0]),
+                      AppColors.blanc.withValues(alpha: voile[1]),
+                      AppColors.blanc.withValues(alpha: voile[2]),
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: contenu,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Contenu (textes et réglages) de la carte d'une alarme spirituelle.
+  Widget _contenuCarteAlarme(BuildContext context, WidgetRef ref,
+          AlarmeAffichee alarme, Color couleur, TextEditingController controleur) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -332,6 +407,8 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
                 child: Icon(
                   switch (alarme.type) {
                     TypeAlarme.rhemaMatin => Icons.wb_sunny_outlined,
+                    TypeAlarme.rhemaApresMidi => Icons.light_mode_outlined,
+                    TypeAlarme.meditation => Icons.self_improvement,
                     TypeAlarme.preparationSoir => Icons.hourglass_top_outlined,
                     TypeAlarme.rhemaSoir => Icons.nightlight_outlined,
                   },
@@ -436,10 +513,13 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          // ── Horaire réglable (§8.4) : le RHEMA du matin sonne à l'heure
-          //    choisie ; le RHEMA du soir reste ancré au coucher réel
-          //    (norme biblique — jamais une heure civile figée).
-          if (alarme.type == TypeAlarme.rhemaMatin)
+          // ── Horaire réglable (§8.4) : le RHEMA du matin, la prière de
+          //    l'après-midi et la méditation sonnent à l'heure choisie ;
+          //    le RHEMA du soir reste ancré au coucher réel (norme
+          //    biblique — jamais une heure civile figée).
+          if (alarme.type == TypeAlarme.rhemaMatin ||
+              alarme.type == TypeAlarme.rhemaApresMidi ||
+              alarme.type == TypeAlarme.meditation)
             _ligneHeure(context, ref, alarme, couleur),
           if (alarme.type == TypeAlarme.rhemaSoir)
             const Padding(
@@ -531,9 +611,7 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
             ],
           ),
         ],
-      ),
-    );
-  }
+      );
 
   // ── Carte d'une alarme PERSONNALISÉE (§8.5) ───────────────────────────
 
@@ -880,7 +958,12 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
                 context: context,
                 initialTime: TimeOfDay(
                     hour: alarme.prefs.heure, minute: alarme.prefs.minute),
-                helpText: 'Heure du RHEMA du matin',
+                helpText: switch (alarme.type) {
+                  TypeAlarme.rhemaApresMidi =>
+                    'Heure de la prière de l\u2019après-midi',
+                  TypeAlarme.meditation => 'Heure de la méditation',
+                  _ => 'Heure du RHEMA du matin',
+                },
               );
               if (choisi != null) {
                 await ref

@@ -35,6 +35,12 @@ class AlarmeAffichee {
   final DateTime? prochainInstant;
   final String couleurHex;
 
+  /// GIF animé posé en FOND de la carte (demande utilisateur — même
+  /// technique que la carte héro de l'accueil) : matin → lever du jour,
+  /// après-midi → soleil au zénith, méditation → livre des Écritures,
+  /// soir → coucher du soleil. Chaîne vide = pas de fond animé.
+  final String gifFond;
+
   const AlarmeAffichee({
     required this.type,
     required this.cle,
@@ -43,6 +49,7 @@ class AlarmeAffichee {
     required this.prefs,
     this.prochainInstant,
     required this.couleurHex,
+    this.gifFond = '',
   });
 }
 
@@ -114,6 +121,12 @@ class AlarmsController extends Notifier<AlarmsState> {
 
     final prefsMatin = store.alarme(
         SettingsStore.cleAlarmeMatin, AlarmPlanner.messageMatinDefaut);
+    final prefsApresMidi = store.alarme(
+        SettingsStore.cleAlarmeApresMidi, AlarmPlanner.messageApresMidiDefaut,
+        heureDefaut: 13, minuteDefaut: 0);
+    final prefsMeditation = store.alarme(
+        SettingsStore.cleAlarmeMeditation, AlarmPlanner.messageMeditationDefaut,
+        heureDefaut: 19, minuteDefaut: 0);
     final prefsSoir = store.alarme(
         SettingsStore.cleAlarmeSoir, AlarmPlanner.messageSoirDefaut);
 
@@ -126,6 +139,20 @@ class AlarmsController extends Notifier<AlarmsState> {
             nom: 'RHEMA du matin',
             message: prefsMatin.message,
             activee: prefsMatin.activee),
+        AlarmeSpirituelle(
+            type: TypeAlarme.rhemaApresMidi,
+            nom: 'Prière de l\u2019après-midi',
+            message: prefsApresMidi.message,
+            activee: prefsApresMidi.activee,
+            heure: prefsApresMidi.heure,
+            minute: prefsApresMidi.minute),
+        AlarmeSpirituelle(
+            type: TypeAlarme.meditation,
+            nom: 'Méditation des Écritures',
+            message: prefsMeditation.message,
+            activee: prefsMeditation.activee,
+            heure: prefsMeditation.heure,
+            minute: prefsMeditation.minute),
         AlarmeSpirituelle(
             type: TypeAlarme.rhemaSoir,
             nom: 'RHEMA du soir',
@@ -152,6 +179,32 @@ class AlarmsController extends Notifier<AlarmsState> {
         prefs: prefsMatin,
         prochainInstant: instant(TypeAlarme.rhemaMatin),
         couleurHex: '#3B82F6',
+        gifFond: 'assets/images/periode-jour.gif',
+      ),
+      AlarmeAffichee(
+        type: TypeAlarme.rhemaApresMidi,
+        cle: SettingsStore.cleAlarmeApresMidi,
+        nom: 'Prière de l\u2019après-midi',
+        sousTitre: 'Mincha — le soleil est au zénith : c\u2019est l\u2019heure '
+            'de la prière '
+            '(${prefsApresMidi.heure.toString().padLeft(2, '0')} h '
+            '${prefsApresMidi.minute.toString().padLeft(2, '0')}, réglable)',
+        prefs: prefsApresMidi,
+        prochainInstant: instant(TypeAlarme.rhemaApresMidi),
+        couleurHex: '#F59E0B',
+        gifFond: 'assets/images/priere-apresmidi.gif',
+      ),
+      AlarmeAffichee(
+        type: TypeAlarme.meditation,
+        cle: SettingsStore.cleAlarmeMeditation,
+        nom: 'Méditation des Écritures',
+        sousTitre: 'Temps consacré aux Saintes Écritures — '
+            '${prefsMeditation.heure.toString().padLeft(2, '0')} h '
+            '${prefsMeditation.minute.toString().padLeft(2, '0')} (réglable)',
+        prefs: prefsMeditation,
+        prochainInstant: instant(TypeAlarme.meditation),
+        couleurHex: '#8A6FC8',
+        gifFond: 'assets/images/meditation.gif',
       ),
       AlarmeAffichee(
         type: TypeAlarme.rhemaSoir,
@@ -161,6 +214,7 @@ class AlarmsController extends Notifier<AlarmsState> {
         prefs: prefsSoir,
         prochainInstant: instant(TypeAlarme.rhemaSoir),
         couleurHex: '#1E293B',
+        gifFond: 'assets/images/periode-nuit.gif',
       ),
     ];
 

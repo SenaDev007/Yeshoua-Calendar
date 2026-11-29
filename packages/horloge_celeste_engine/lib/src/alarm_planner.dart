@@ -1,9 +1,14 @@
 /// ⭐ ALARM PLANNER — PHASE 7 du cahier des charges (§8).
 ///
-/// Planification des TROIS ALARMES SPIRITUELLES (logique pure, testable) :
+/// Planification des alarmes spirituelles (logique pure, testable) :
 ///   1. RHEMA du matin — 05 h 00 locales, rendez-vous de prière ;
-///   2. Préparation du soir — 5 minutes avant le coucher du soleil réel ;
-///   3. RHEMA du soir — au coucher du soleil réel (commencement du
+///   2. Prière de l'APRÈS-MIDI (Mincha) — 13 h 00 locales (réglable) :
+///      « trois fois par jour » (Daniel 6:11 ; Psaume 55:18) ;
+///   3. MÉDITATION des Saintes Écritures — heure libre réglable ;
+///   4. Préparation du soir — 5 minutes avant le coucher du soleil réel
+///      (carte retirée de l'interface v1.0.7, type conservé pour le
+///      moteur et les tests) ;
+///   5. RHEMA du soir — au coucher du soleil réel (commencement du
 ///      nouveau jour biblique).
 ///
 /// Les horaires du soir sont recalculés CHAQUE JOUR à partir du
@@ -15,7 +20,7 @@ library;
 import 'biblical_calendar_adapter.dart';
 import 'models.dart';
 
-enum TypeAlarme { rhemaMatin, preparationSoir, rhemaSoir }
+enum TypeAlarme { rhemaMatin, rhemaApresMidi, meditation, preparationSoir, rhemaSoir }
 
 /// Définition utilisateur d'une alarme.
 class AlarmeSpirituelle {
@@ -99,6 +104,8 @@ class AlarmPlanner {
   static const int idRhemaMatin = 11;
   static const int idPreparationSoir = 12;
   static const int idRhemaSoir = 13;
+  static const int idRhemaApresMidi = 14;
+  static const int idMeditation = 15;
 
   /// Plage des identifiants SHOFAR : entrées de Shabbats/fêtes à partir de
   /// 100, rappels de fêtes à partir de 400 — hors des identifiants RHEMA.
@@ -114,6 +121,8 @@ class AlarmPlanner {
 
   static const Map<TypeAlarme, int> idsNotification = {
     TypeAlarme.rhemaMatin: idRhemaMatin,
+    TypeAlarme.rhemaApresMidi: idRhemaApresMidi,
+    TypeAlarme.meditation: idMeditation,
     TypeAlarme.preparationSoir: idPreparationSoir,
     TypeAlarme.rhemaSoir: idRhemaSoir,
   };
@@ -121,6 +130,10 @@ class AlarmPlanner {
   /// Messages par défaut (§8).
   static const String messageMatinDefaut =
       'RHEMA du matin — votre rendez-vous de prière et de communion avec le Père vous attend.';
+  static const String messageApresMidiDefaut =
+      'Prière de l\u2019après-midi (Mincha) — comme Daniel qui priait trois fois par jour, levez les yeux vers l\u2019Éternel. Shalom !';
+  static const String messageMeditationDefaut =
+      'Méditation des Saintes Écritures — un temps pour lire, méditer et prier la Parole dans le recueillement. Shalom !';
   static const String messagePreparationDefaut =
       'Dans 5 minutes, le soleil se couche : préparez-vous à entrer dans le nouveau jour biblique.';
   static const String messageSoirDefaut =
@@ -185,6 +198,22 @@ class AlarmPlanner {
             type: alarme.type,
             nom: alarme.nom,
             // Heure choisie par l'utilisateur (05 h 00 par défaut).
+            instant: prochainRhemaMatin(maintenant,
+                heure: alarme.heure, minute: alarme.minute),
+            message: alarme.message,
+            vibration: alarme.vibration,
+            son: alarme.son,
+            id: idsNotification[alarme.type]!,
+          ));
+          break;
+        // PRIÈRE DE L'APRÈS-MIDI (Mincha) et MÉDITATION des Saintes
+        // Écritures : alarmes quotidiennes à heure fixe choisie
+        // (13 h 00 par défaut pour Mincha — réglables, §8.4).
+        case TypeAlarme.rhemaApresMidi:
+        case TypeAlarme.meditation:
+          resultats.add(AlarmePlanifiee(
+            type: alarme.type,
+            nom: alarme.nom,
             instant: prochainRhemaMatin(maintenant,
                 heure: alarme.heure, minute: alarme.minute),
             message: alarme.message,

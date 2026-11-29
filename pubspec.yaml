@@ -6,7 +6,7 @@ description: >-
   la nuit, douze heures saisonnières, alarmes spirituelles RHEMA.
   Calculs astronomiques 100 % embarqués — fonctionne hors connexion.
 publish_to: 'none'
-version: 1.0.11+12
+version: 1.0.12+13
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -28,6 +28,10 @@ dependencies:
 
   # Persistance légère (position, préférences d'alarmes, état temporel).
   shared_preferences: ^2.3.2
+
+  # Version de l'application affichée DYNAMIQUEMENT dans les paramètres
+  # (jamais codée en dur — demande utilisateur).
+  package_info_plus: ^8.1.2
 
   # Localisation (§9.1) — ponctuelle, jamais permanente.
   geolocator: ^13.0.1
@@ -64,6 +68,8 @@ flutter:
     - assets/images/saison-hiver-2.jpg
     - assets/images/periode-jour.gif
     - assets/images/periode-nuit.gif
+    - assets/images/priere-apresmidi.gif
+    - assets/images/meditation.gif
     - assets/images/cadran-biblique-fond.png
     - assets/images/fetes/
     - assets/sounds/shofar.mp3

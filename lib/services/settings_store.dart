@@ -109,13 +109,19 @@ class AlarmePrefs {
         'minutesAvant': minutesAvant,
       };
 
-  static AlarmePrefs fromJson(Map<String, dynamic> json) => AlarmePrefs(
+  /// [heureDefaut] / [minuteDefaut] : les alarmes à heure fixe n'ont pas
+  /// toutes le même rendez-vous par défaut — 05 h 00 pour le RHEMA du
+  /// matin, 13 h 00 pour la prière de l'après-midi (Mincha), 19 h 00 pour
+  /// la méditation (réglables §8.4).
+  static AlarmePrefs fromJson(Map<String, dynamic> json,
+          {int heureDefaut = 5, int minuteDefaut = 0}) =>
+      AlarmePrefs(
         activee: json['activee'] as bool? ?? true,
         vibration: json['vibration'] as bool? ?? true,
         son: json['son'] as String? ?? 'shofar',
         message: json['message'] as String? ?? '',
-        heure: json['heure'] as int? ?? 5,
-        minute: json['minute'] as int? ?? 0,
+        heure: json['heure'] as int? ?? heureDefaut,
+        minute: json['minute'] as int? ?? minuteDefaut,
         minutesAvant: json['minutesAvant'] as int? ?? 5,
       );
 }
@@ -166,6 +172,8 @@ class SettingsStore {
   static const clePosition = 'hc_position';
   static const cleHorlogeAnalogique = 'hc_horloge_analogique';
   static const cleAlarmeMatin = 'hc_alarme_matin';
+  static const cleAlarmeApresMidi = 'hc_alarme_apres_midi';
+  static const cleAlarmeMeditation = 'hc_alarme_meditation';
   static const cleAlarmePreparation = 'hc_alarme_preparation';
   static const cleAlarmeSoir = 'hc_alarme_soir';
   static const cleAlarmesPersonnalisees = 'hc_alarmes_personnalisees';
@@ -216,18 +224,34 @@ class SettingsStore {
 
   // ── Alarmes (§8.4) ──
 
-  AlarmePrefs alarme(String cle, String messageDefaut) {
+  /// Lecture des préférences d'une alarme spirituelle. [heureDefaut] et
+  /// [minuteDefaut] s'appliquent quand la clé n'existe pas encore
+  /// (première installation) — chaque alarme a son rendez-vous propre.
+  AlarmePrefs alarme(String cle, String messageDefaut,
+      {int heureDefaut = 5, int minuteDefaut = 0}) {
     final brut = prefs.getString(cle);
-    if (brut == null) return AlarmePrefs(message: messageDefaut);
+    if (brut == null) {
+      return AlarmePrefs(
+          message: messageDefaut,
+          heure: heureDefaut,
+          minute: minuteDefaut);
+    }
     try {
       final json = Map<String, dynamic>.from(jsonDecode(brut) as Map);
-      return AlarmePrefs.fromJson(json).copyWith(
+      return AlarmePrefs.fromJson(
+        json,
+        heureDefaut: heureDefaut,
+        minuteDefaut: minuteDefaut,
+      ).copyWith(
         message: (json['message'] as String?)?.isEmpty ?? true
             ? messageDefaut
             : json['message'] as String,
       );
     } catch (_) {
-      return AlarmePrefs(message: messageDefaut);
+      return AlarmePrefs(
+          message: messageDefaut,
+          heure: heureDefaut,
+          minute: minuteDefaut);
     }
   }
 

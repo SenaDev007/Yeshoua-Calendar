@@ -74,9 +74,12 @@ class PrayerAlarmEngine {
 
     final prefs = _prefsDepuisStore(store);
 
-    // « PRÉPARATION DU SOIR » SUPPRIMÉE (demande utilisateur v1.0.7) :
-    // seuls le RHEMA du matin et le RHEMA du soir sont planifiés — plus
-    // aucune notification « Préparation du soir » invisible.
+    // Les QUATRE alarmes spirituelles : le RHEMA du matin (heure choisie),
+    // la PRIÈRE DE L'APRÈS-MIDI (Mincha, 13 h 00 par défaut — « trois fois
+    // par jour », Daniel 6:11), la MÉDITATION des Saintes Écritures (heure
+    // libre) et le RHEMA du soir (au coucher du soleil réel). Les trois
+    // premières sonnent quotidiennement à l'heure civile choisie ; le
+    // RHEMA du soir suit le coucher (horizon 7 jours).
     final alarmes = [
       AlarmeSpirituelle(
         type: TypeAlarme.rhemaMatin,
@@ -94,6 +97,36 @@ class PrayerAlarmEngine {
         heure: prefs.matin.heure,
         minute: prefs.matin.minute,
         minutesAvant: prefs.matin.minutesAvant,
+      ),
+      AlarmeSpirituelle(
+        type: TypeAlarme.rhemaApresMidi,
+        nom: 'Prière de l\u2019après-midi — '
+            '${prefs.apresMidi.heure.toString().padLeft(2, '0')} h '
+            '${prefs.apresMidi.minute.toString().padLeft(2, '0')}',
+        message: prefs.apresMidi.message.isEmpty
+            ? AlarmPlanner.messageApresMidiDefaut
+            : prefs.apresMidi.message,
+        activee: prefs.apresMidi.activee,
+        vibration: prefs.apresMidi.vibration,
+        son: prefs.apresMidi.son,
+        heure: prefs.apresMidi.heure,
+        minute: prefs.apresMidi.minute,
+        minutesAvant: prefs.apresMidi.minutesAvant,
+      ),
+      AlarmeSpirituelle(
+        type: TypeAlarme.meditation,
+        nom: 'Méditation des Écritures — '
+            '${prefs.meditation.heure.toString().padLeft(2, '0')} h '
+            '${prefs.meditation.minute.toString().padLeft(2, '0')}',
+        message: prefs.meditation.message.isEmpty
+            ? AlarmPlanner.messageMeditationDefaut
+            : prefs.meditation.message,
+        activee: prefs.meditation.activee,
+        vibration: prefs.meditation.vibration,
+        son: prefs.meditation.son,
+        heure: prefs.meditation.heure,
+        minute: prefs.meditation.minute,
+        minutesAvant: prefs.meditation.minutesAvant,
       ),
       AlarmeSpirituelle(
         type: TypeAlarme.rhemaSoir,
@@ -134,15 +167,24 @@ class PrayerAlarmEngine {
     }
     for (final a in plan) {
       try {
-        if (a.type == TypeAlarme.rhemaMatin) {
+        // Alarmes quotidiennes à heure fixe (matin / après-midi /
+        // méditation) : répétition chaque jour à l'heure civile choisie.
+        if (a.type == TypeAlarme.rhemaMatin ||
+            a.type == TypeAlarme.rhemaApresMidi ||
+            a.type == TypeAlarme.meditation) {
+          final p = switch (a.type) {
+            TypeAlarme.rhemaApresMidi => prefs.apresMidi,
+            TypeAlarme.meditation => prefs.meditation,
+            _ => prefs.matin,
+          };
           await NotificationService.instance.planifierRhemaMatin(
             id: a.id,
             titre: a.nom,
             corps: a.message,
             vibration: a.vibration,
             son: a.son,
-            heure: prefs.matin.heure,
-            minute: prefs.matin.minute,
+            heure: p.heure,
+            minute: p.minute,
           );
         } else {
           await NotificationService.instance.planifierOneShot(
@@ -253,6 +295,12 @@ class PrayerAlarmEngine {
   _AlarmesPrefs _prefsDepuisStore(SettingsStore store) => _AlarmesPrefs(
         matin: store.alarme(
             SettingsStore.cleAlarmeMatin, AlarmPlanner.messageMatinDefaut),
+        apresMidi: store.alarme(SettingsStore.cleAlarmeApresMidi,
+            AlarmPlanner.messageApresMidiDefaut,
+            heureDefaut: 13, minuteDefaut: 0),
+        meditation: store.alarme(SettingsStore.cleAlarmeMeditation,
+            AlarmPlanner.messageMeditationDefaut,
+            heureDefaut: 19, minuteDefaut: 0),
         soir: store.alarme(
             SettingsStore.cleAlarmeSoir, AlarmPlanner.messageSoirDefaut),
       );
@@ -260,10 +308,14 @@ class PrayerAlarmEngine {
 
 class _AlarmesPrefs {
   final AlarmePrefs matin;
+  final AlarmePrefs apresMidi;
+  final AlarmePrefs meditation;
   final AlarmePrefs soir;
 
   const _AlarmesPrefs({
     required this.matin,
+    required this.apresMidi,
+    required this.meditation,
     required this.soir,
   });
 }
