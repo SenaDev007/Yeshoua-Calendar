@@ -186,6 +186,12 @@ class FicheJour extends StatelessWidget {
                 if (fetePrincipale != null) ...[
                   const SizedBox(height: 14),
                   for (final fete in fetesDuJour) _encartFete(fete),
+                ] else if (estDebutTrimestre(jour)) ...[
+                  // DÉBUT DE TRIMESTRE : nouvelle saison — traitée comme
+                  // une fête, avec l'image de la Tête de l'année (demande
+                  // utilisateur). 91 jours s'écoulent : le trimestre tourne.
+                  const SizedBox(height: 14),
+                  _encartNouvelleSaison(),
                 ],
 
                 // ── Zone 4 : mesures du jour (grille 2 colonnes du web) ──
@@ -310,6 +316,70 @@ class FicheJour extends StatelessWidget {
                 _puce('Durée : ${fete.dureeJours} jours'),
               if (fete.travailInterdit) _puce('Travail interdit'),
               _puce(fete.referenceEcritures),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Encart DÉBUT DE TRIMESTRE — le 1ᵉʳ jour du 1ᵉʳ mois de chaque saison :
+  /// « nouvelle saison », traitée comme une fête (image de la Tête de
+  /// l'année). Même style que l'encart de fête.
+  Widget _encartNouvelleSaison() {
+    const couleur = Color(0xFFC9A227); // or de la Tête de l'année (moteur)
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: couleur.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border(left: BorderSide(color: couleur, width: 4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              MedaillonFete(asset: imageTeteAnnee, taille: 46),
+              const SizedBox(width: 10),
+              Icon(Icons.refresh_outlined, size: 16, color: couleur),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  nomDebutTrimestre(jour),
+                  style: const TextStyle(
+                    color: couleur,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Ce 1ᵉʳ jour du mois ${jour.mois} ouvre le ${jour.trimestre}ᵉ '
+            'trimestre de l\u2019année biblique — la saison de '
+            '${nomsTrimestres[jour.trimestre - 1].toLowerCase()} commence : '
+            '91 nouveaux jours s\u2019écoulent pour le compte des mois, '
+            'comme les luminaires « pour marquer les temps, les jours et '
+            'les années » (Genèse 1:14).',
+            style: const TextStyle(
+              color: AppColors.ardoise,
+              fontSize: 12.5,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _puce('${jour.jourDuMois} ${jour.nomMois}'),
+              _puce('Trimestre ${jour.trimestre} — '
+                  '${nomsTrimestres[jour.trimestre - 1]}'),
+              _puce('Genèse 1:14'),
             ],
           ),
         ],

@@ -48,6 +48,38 @@ String imagePourFete(FeteBiblique fete) {
 /// Image du SHABBAT — pour les cartes des jours de repos saint.
 const String imageShabbat = 'assets/images/fetes/shabbat.png';
 
+/// Image de la TÊTE DE L'ANNÉE — utilisée aussi pour le DÉBUT DE CHAQUE
+/// TRIMESTRE : le 1ᵉʳ jour du 1ᵉʳ mois de chaque saison ouvre une
+/// NOUVELLE SAISON, traitée comme une fête (demande utilisateur).
+const String imageTeteAnnee = 'assets/images/fetes/tete-annee.png';
+
+/// Noms des quatre trimestres (saisons) — indexé trimestre 1-4.
+const List<String> nomsTrimestres = [
+  'Printemps',
+  'Été',
+  'Automne',
+  'Hiver',
+];
+
+/// VRAI si [jour] ouvre un NOUVEAU TRIMESTRE (1ᵉʳ jour des mois 1, 4,
+/// 7 et 10 — les 91 jours du trimestre s'écoulent, une saison commence).
+bool estDebutTrimestre(JourBiblique jour) =>
+    jour.jourDuMois == 1 && jour.mois % 3 == 1;
+
+/// Libellé du début de trimestre : « Nouvelle saison — Automne (mois 7) ».
+String nomDebutTrimestre(JourBiblique jour) =>
+    'Nouvelle saison — ${nomsTrimestres[jour.trimestre - 1]} (mois ${jour.mois})';
+
+/// Image symbolique d'un JOUR BIBLIQUE, par priorité : fête du jour,
+/// puis DÉBUT DE TRIMESTRE (image de la Tête de l'année), puis Shabbat,
+/// sinon chaîne vide (aucun médaillon).
+String imagePourJour(JourBiblique jour, List<FeteBiblique> fetes) {
+  if (fetes.isNotEmpty) return imagePourFete(fetes.first);
+  if (estDebutTrimestre(jour)) return imageTeteAnnee;
+  if (jour.estShabbat) return imageShabbat;
+  return '';
+}
+
 /// Médaillon arrondi de l'image d'une fête (ou du shabbat).
 class MedaillonFete extends StatelessWidget {
   const MedaillonFete({

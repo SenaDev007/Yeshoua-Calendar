@@ -65,6 +65,18 @@ class AccueilScreen extends ConsumerWidget {
         }
       }
     }
+    // DÉBUT DE TRIMESTRE (1ᵉʳ jour des mois 1, 4, 7 et 10) : nouvelle
+    // saison — traitée comme une fête, image de la Tête de l'année.
+    solennite ??= (jour != null && estDebutTrimestre(jour))
+        ? EvenementFeteEnCours(
+            nom: nomDebutTrimestre(jour),
+            assetImage: imageTeteAnnee,
+            dureeTexte: 'Jusqu\u2019au coucher du soleil — entrée de la '
+                'saison de '
+                '${nomsTrimestres[jour.trimestre - 1].toLowerCase()}',
+            versets: versetsPourFete('tete_annee'),
+          )
+        : null;
     solennite ??= (jour?.estShabbat ?? false)
         ? EvenementFeteEnCours(
             nom: 'Shabbat',

@@ -68,6 +68,7 @@ const Map<String, List<String>> _versetsParFete = {
   ],
   'tete_annee': [
     'C\u2019est ici la journée que l\u2019Éternel a faite : qu\u2019elle soit pour nous un jour d\u2019allégresse — Psaume 118:24',
+    'Des luminaires dans l\u2019étendue… pour marquer les temps, les jours et les années — Genèse 1:14',
     'Le début des jours, le premier des mois de l\u2019année — d\u2019après Hénoch 72',
   ],
 };

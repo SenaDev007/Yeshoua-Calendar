@@ -619,6 +619,13 @@ class _CelluleJourAnimeeState extends State<CelluleJourAnimee>
                   child: MedaillonFete(
                       asset: imagePourFete(fetes.first), taille: 20),
                 )
+              // DÉBUT DE TRIMESTRE : nouvelle saison, image de la Tête
+              // de l'année (demande utilisateur — traitée comme une fête).
+              else if (estDebutTrimestre(j))
+                Tooltip(
+                  message: nomDebutTrimestre(j),
+                  child: MedaillonFete(asset: imageTeteAnnee, taille: 20),
+                )
               else if (j.estShabbat)
                 MedaillonFete(asset: imageShabbat, taille: 18)
               else
@@ -788,8 +795,9 @@ class _CarteJourAnimeeState extends State<CarteJourAnimee>
     final couleurFete = aFete ? AppColors.depuisHex(fetes.first.couleur) : null;
     final estAujourdhui = _estAujourdhui;
     final couleurHalo = aFete ? couleurFete! : AppColors.orSolaire;
-    final assetFete =
-        aFete ? imagePourFete(fetes.first) : (j.estShabbat ? imageShabbat : '');
+    // Image par priorité : fête du jour → début de trimestre (Tête de
+    // l'année — nouvelle saison) → Shabbat.
+    final assetFete = imagePourJour(j, fetes);
 
     Color fond = AppColors.blanc;
     Color? bordure = AppColors.ardoisePastel.withValues(alpha: 0.8);
