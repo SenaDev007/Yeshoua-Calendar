@@ -168,8 +168,13 @@ class AccueilScreen extends ConsumerWidget {
               Text(
                 jour != null
                     ? '${jour.jourDuMois} ${jour.nomMois} — correspond au '
-                        '${etat.maintenant.day} '
-                        '${moisFrancais[etat.maintenant.month - 1]}'
+                        // Date GREGORIENNE du jour biblique COURANT (jour.
+                        // dateGregorienne) : bascule au coucher du soleil
+                        // réel, exactement comme la date biblique — jamais
+                        // DateTime.now(), qui restait figé jusqu'à minuit
+                        // civil (défaut corrigé v1.0.15, demande
+                        // utilisateur).
+                        '${dateJourMoisFrancais(jour.dateGregorienne)}'
                     : '—',
                 style: const TextStyle(
                   color: AppColors.blanc,
@@ -237,7 +242,7 @@ class AccueilScreen extends ConsumerWidget {
             nom: (periode as NuitEnCours).veille.nom,
             sousTitre: (periode).veille.sousTitre,
             dateDuJour:
-                'Aujourd\u2019hui — ${dateLongueFrancais(etat.maintenant)}',
+                'Aujourd\u2019hui — ${dateLongueFrancais(jour?.dateGregorienne ?? etat.maintenant)}',
             horodatageCourant: etat.maintenant,
             progression: (periode).veille.progression,
             complement:
@@ -249,7 +254,7 @@ class AccueilScreen extends ConsumerWidget {
             nom:
                 '${_ordinalHeure((periode as JourEnCours).heure.numero)} heure saisonnière',
             dateDuJour:
-                'Aujourd\u2019hui — ${dateLongueFrancais(etat.maintenant)}',
+                'Aujourd\u2019hui — ${dateLongueFrancais(jour?.dateGregorienne ?? etat.maintenant)}',
             sousTitre:
                 '${(periode).parties[_partieActive((periode).parties)].designation} · heures ${(periode).parties[_partieActive((periode).parties)].de}–${(periode).parties[_partieActive((periode).parties)].a}',
             horodatageCourant: etat.maintenant,

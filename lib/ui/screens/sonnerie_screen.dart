@@ -5,9 +5,9 @@
 ///   • FOND GIF du type d'alarme, au format mobile (9:19) :
 ///       matin → lever du soleil, après-midi → zénith, méditation →
 ///       Écritures, soir → nuit, autres → cadran générique doré ;
-///   • HORLOGE ANALOGIQUE ANIMÉE qui tourne en direct (aiguilles
-///       heure/minute/seconde fluides, halo pulsant au rythme de la
-///       sonnerie) + heure numérique à la seconde ;
+///   • ICÔNE LUCIDE « alarm-clock » ANIMÉE (demande utilisateur v1.0.15 :
+///       l'ancienne horloge peinte n'était pas professionnelle) — pendule
+///       de sonnerie + ondes concentriques, pulsés au rythme de l'alarme ;
 ///   • TOUTES les informations : badge « alarme en cours », type,
 ///       titre, message, date ;
 ///   • bouton ARRÊTER (et retour système) : coupe la sonnerie native
@@ -21,6 +21,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
@@ -142,8 +143,8 @@ class _SonnerieScreenState extends State<SonnerieScreen>
                   // ── Badge pulsant « alarme en cours » ──
                   _badge(),
                   const Spacer(),
-                  // ── Horloge analogique animée, en direct ──
-                  _HorlogeSonne(pulsation: _pulsation),
+                  // ── Icône Lucide alarm-clock animée ──
+                  _IconeAlarmeLucide(pulsation: _pulsation),
                   const Spacer(),
                   // ── Type d'alarme ──
                   Container(
@@ -319,177 +320,87 @@ class _SonnerieScreenState extends State<SonnerieScreen>
   String _2(int n) => n.toString().padLeft(2, '0');
 }
 
-/// HORLOGE ANALOGIQUE ANIMÉE de l'écran de sonnerie : aiguilles en
-/// mouvement réel (heure, minute, seconde FLUIDE au 60ᵉ de seconde),
-/// halo doré pulsant au rythme de la sonnerie, graduations et chiffres.
-class _HorlogeSonne extends StatefulWidget {
-  const _HorlogeSonne({required this.pulsation});
+/// ICÔNE LUCIDE ANIMÉE de l'écran de sonnerie (demande utilisateur
+/// v1.0.15 : « utilise une icône professionnelle lucide et animée ») —
+/// l'icône OFFICIELLE « alarm-clock » (lucide.dev) effectue un pendule de
+/// sonnerie, sur fond d'ondes concentriques et de halo doré pulsant,
+/// tous synchronisés sur la pulsation commune (1,2 s aller-retour).
+class _IconeAlarmeLucide extends StatelessWidget {
+  const _IconeAlarmeLucide({required this.pulsation});
 
-  /// 0→1→0 (1,2 s) : donne l'intensité du halo et des ondes.
+  /// 0→1→0 (1,2 s) : pilote le pendule, les ondes et le halo.
   final Animation<double> pulsation;
-
-  @override
-  State<_HorlogeSonne> createState() => _HorlogeSonneState();
-}
-
-class _HorlogeSonneState extends State<_HorlogeSonne>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _aiguilles = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 1),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _aiguilles.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, contraintes) {
-        final taille =
-            (contraintes.maxWidth * 0.68).clamp(210.0, 290.0);
+        final taille = (contraintes.maxWidth * 0.44).clamp(150.0, 200.0);
         return AnimatedBuilder(
-          animation: Listenable.merge([_aiguilles, widget.pulsation]),
-          builder: (context, _) => CustomPaint(
-            size: Size.square(taille),
-            painter: _CadranSonne(
-              instant: DateTime.now(),
-              halo: widget.pulsation.value,
-            ),
-          ),
+          animation: pulsation,
+          builder: (context, _) {
+            final p = pulsation.value;
+            // Pendule de sonnerie SINUSOÏDAL : un aller-retour complet par
+            // pulsation (cadence de cloche), amplitude ±6°.
+            final angle = 0.105 * math.sin(p * 2 * math.pi);
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                // Ondes concentriques qui s'éloignent (la sonnerie résonne).
+                Container(
+                  width: taille * (1.18 + 0.30 * p),
+                  height: taille * (1.18 + 0.30 * p),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      width: 2,
+                      color: AppColors.orSolaire
+                          .withValues(alpha: 0.30 - 0.22 * p),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: taille * (1.42 + 0.42 * p),
+                  height: taille * (1.42 + 0.42 * p),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      width: 1.5,
+                      color: AppColors.orSolaire
+                          .withValues(alpha: 0.16 - 0.13 * p),
+                    ),
+                  ),
+                ),
+                // Halo doré doux derrière l'icône.
+                Container(
+                  width: taille,
+                  height: taille,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.orSolaire
+                            .withValues(alpha: 0.16 + 0.20 * p),
+                        blurRadius: 46,
+                        spreadRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+                // Icône Lucide OFFICIELLE « alarm-clock », pendule animée.
+                Transform.rotate(
+                  angle: angle,
+                  child: Icon(
+                    LucideIcons.alarmClock,
+                    size: taille * 0.92,
+                    color: AppColors.orSolaire,
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
-}
-
-class _CadranSonne extends CustomPainter {
-  _CadranSonne({required this.instant, required this.halo});
-
-  final DateTime instant;
-  final double halo;
-
-  static const Color or = Color(0xFFFFD68C);
-  static const Color orClair = Color(0xFFFFF1CF);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final centre = Offset(size.width / 2, size.height / 2);
-    final rayon = size.width / 2;
-
-    // Ondes concentriques qui s'éloignent (la sonnerie « résonne »).
-    final ondes = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = or.withValues(alpha: 0.28 - 0.20 * halo)
-      ..strokeWidth = 3;
-    canvas.drawCircle(centre, rayon + 8 + 10 * halo, ondes);
-    canvas.drawCircle(centre, rayon + 22 + 14 * halo, ondes..strokeWidth = 2);
-
-    // Halo doré pulsant derrière le cadran.
-    canvas.drawCircle(
-      centre,
-      rayon + 4,
-      Paint()
-        ..color = or.withValues(alpha: 0.10 + 0.16 * halo)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-    );
-
-    // Cadran translucide + liseré doré.
-    canvas.drawCircle(centre, rayon,
-        Paint()..color = Colors.white.withValues(alpha: 0.10));
-    canvas.drawCircle(
-      centre,
-      rayon,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
-        ..color = or.withValues(alpha: 0.92),
-    );
-    canvas.drawCircle(
-      centre,
-      rayon - 10,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = or.withValues(alpha: 0.40),
-    );
-
-    // 12 graduations (les quarts plus longs et épaisses).
-    for (var k = 0; k < 12; k++) {
-      final angle = 2 * math.pi * k / 12;
-      final quart = k % 3 == 0;
-      final depuis = rayon * (quart ? 0.78 : 0.85);
-      final jusque = rayon * 0.93;
-      canvas.drawLine(
-        centre +
-            Offset(depuis * math.cos(angle), depuis * math.sin(angle)),
-        centre +
-            Offset(jusque * math.cos(angle), jusque * math.sin(angle)),
-        Paint()
-          ..strokeWidth = quart ? 4.5 : 2.4
-          ..color = or.withValues(alpha: quart ? 0.95 : 0.55)
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-
-    // Chiffres 12 / 3 / 6 / 9.
-    for (final (valeur, dx, dy) in const [
-      (12, 0.0, -0.70),
-      (3, 0.70, 0.0),
-      (6, 0.0, 0.70),
-      (9, -0.70, 0.0),
-    ]) {
-      final position =
-          centre + Offset(rayon * dx, rayon * dy) - const Offset(7, 9);
-      TextPainter(
-        text: TextSpan(
-          text: '$valeur',
-          style: TextStyle(
-            color: orClair.withValues(alpha: 0.92),
-            fontSize: rayon * 0.13,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )
-        ..layout()
-        ..paint(canvas, position);
-    }
-
-    // Aiguilles — heure / minute / seconde FLUIDE (bouge en direct).
-    final seconde = instant.second + instant.millisecond / 1000;
-    final minute = instant.minute + seconde / 60;
-    final heure = (instant.hour % 12) + minute / 60;
-    _aiguille(canvas, centre, rayon * 0.50, heure / 12, 9, orClair);
-    _aiguille(canvas, centre, rayon * 0.72, minute / 60, 7,
-        Colors.white.withValues(alpha: 0.95));
-    _aiguille(canvas, centre, rayon * 0.80, seconde / 60, 3,
-        const Color(0xFFFFB478), avecContrePoids: true);
-
-    // Axe central.
-    canvas.drawCircle(centre, 7, Paint()..color = or);
-    canvas.drawCircle(centre, 3, Paint()..color = AppColors.ardoise);
-  }
-
-  void _aiguille(Canvas canvas, Offset centre, double longueur,
-      double fraction, double largeur, Color couleur,
-      {bool avecContrePoids = false}) {
-    final angle = 2 * math.pi * fraction - math.pi / 2;
-    final direction = Offset(math.cos(angle), math.sin(angle));
-    canvas.drawLine(
-      centre - direction * (avecContrePoids ? longueur * 0.16 : 0),
-      centre + direction * longueur,
-      Paint()
-        ..strokeWidth = largeur
-        ..strokeCap = StrokeCap.round
-        ..color = couleur,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _CadranSonne ancien) =>
-      ancien.instant != instant || ancien.halo != halo;
 }

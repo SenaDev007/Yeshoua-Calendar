@@ -37,11 +37,6 @@ class HorlogeScreen extends ConsumerWidget {
       }
     }
 
-    final labelPeriode = periode is NuitEnCours
-        ? _numeroVeille((periode).veille.indice)
-        : periode is JourEnCours
-            ? 'Heure ${(periode).heure.numero}'
-            : 'Indisponible';
     final sousLabel = periode is NuitEnCours
         ? (periode).veille.sousTitre
         : periode is JourEnCours
@@ -97,10 +92,6 @@ class HorlogeScreen extends ConsumerWidget {
                   children: [
                     Center(
                       child: HorlogeAnalogique(
-                        labelPeriode: labelPeriode,
-                        sousLabelPeriode: sousLabel,
-                        dateAffichee:
-                            dateJourMoisFrancais(etat.maintenant),
                         nuit: enNuit,
                         dernierCoucher: dernierCoucher,
                         trotteuseFluide: settings.trotteuseFluide,

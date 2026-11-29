@@ -6,7 +6,7 @@ description: >-
   la nuit, douze heures saisonnières, alarmes spirituelles RHEMA.
   Calculs astronomiques 100 % embarqués — fonctionne hors connexion.
 publish_to: 'none'
-version: 1.0.14+15
+version: 1.0.15+16
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -17,6 +17,11 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   cupertino_icons: ^1.0.8
+
+  # Icônes Lucide officielles (lucide.dev) — icône « alarm-clock » animée
+  # de l'écran de sonnerie (demande utilisateur v1.0.15 : icône
+  # professionnelle à la place de l'horloge peinte).
+  lucide_icons: ^0.257.0
 
   # Moteur Horloge Céleste — pur Dart, testé indépendamment (113 tests, dont parité
   # 100 % avec le calendrier du backend Mouvement Christ Libère).
