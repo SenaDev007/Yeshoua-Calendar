@@ -21,22 +21,25 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
 import '../../services/sonnerie_liaison.dart';
+import '../../state/horloge_controller.dart';
 
-class SonnerieScreen extends StatefulWidget {
+class SonnerieScreen extends ConsumerStatefulWidget {
   const SonnerieScreen({super.key, required this.alarme});
 
   final AlarmeSonnee alarme;
 
   @override
-  State<SonnerieScreen> createState() => _SonnerieScreenState();
+  ConsumerState<SonnerieScreen> createState() => _SonnerieScreenState();
 }
 
-class _SonnerieScreenState extends State<SonnerieScreen>
+class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
     with SingleTickerProviderStateMixin {
   /// Pulsation générale (badge, halo) au rythme de la sonnerie.
   late final AnimationController _pulsation = AnimationController(
@@ -46,21 +49,8 @@ class _SonnerieScreenState extends State<SonnerieScreen>
     upperBound: 1.0,
   )..repeat(reverse: true);
 
-  /// Heure numérique rafraîchie à la seconde.
-  late DateTime _maintenant = DateTime.now();
-  Timer? _horlogeNumerique;
-
-  @override
-  void initState() {
-    super.initState();
-    _horlogeNumerique = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _maintenant = DateTime.now());
-    });
-  }
-
   @override
   void dispose() {
-    _horlogeNumerique?.cancel();
     _pulsation.dispose();
     super.dispose();
   }
@@ -103,6 +93,16 @@ class _SonnerieScreenState extends State<SonnerieScreen>
 
   @override
   Widget build(BuildContext context) {
+    // ── MÊME SOURCE DE VÉRITÉ que Accueil, Horloge, Temps biblique,
+    //    Calendrier : l'état Riverpod central. Le [jourBiblique] qu'il
+    //    expose BASCULE AU COUCHER DU SOLEIL RÉEL (§7 — calculé par
+    //    BiblicalCalendarAdapter.jourBibliqueActuel, jamais à minuit), et
+    //    son [dateGregorienne] est la date civile DU JOUR BIBLIQUE EN COURS
+    //    — donc elle aussi bascule au coucher (défaut v1.0.15 : avant on
+    //    affichait DateTime.now(), figé jusqu'à minuit civil).
+    final etat = ref.watch(horlogeProvider);
+    final maintenant = etat.maintenant;
+    final jour = etat.jourBiblique;
     final (gif, libelle, icone) = _habillage;
     return PopScope(
       // Retour système = arrêter la sonnerie (jamais la laisser sonner
@@ -213,10 +213,12 @@ class _SonnerieScreenState extends State<SonnerieScreen>
                     ),
                   ],
                   const SizedBox(height: 16),
-                  // ── Heure numérique (à la seconde) et date ──
+                  // ── Heure civile numérique (à la seconde) — l'heure
+                  //    civile réelle reste visible (§6.1), comme sur
+                  //    l'écran Horloge et l'écran Accueil. ──
                   Text(
-                    '${_2(_maintenant.hour)}:${_2(_maintenant.minute)}:'
-                    '${_2(_maintenant.second)}',
+                    '${_2(maintenant.hour)}:${_2(maintenant.minute)}:'
+                    '${_2(maintenant.second)}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 46,
@@ -224,15 +226,84 @@ class _SonnerieScreenState extends State<SonnerieScreen>
                       letterSpacing: 3,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    dateLongueFrancais(_maintenant),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.65),
-                      fontSize: 12.5,
+                  const SizedBox(height: 6),
+                  // ── DATE BIBLIQUE — bascule au COUCHER DU SOLEIL réel
+                  //    (§7), EXACTEMENT comme Accueil / Horloge / Calendrier
+                  //    : [jour] vient du horlogeProvider, dont le tick
+                  //    chaque seconde évalue la transition au coucher réel
+                  //    (HorlogeController._tick → evaluerTransition →
+                  //    recalculerComplet). Si la sonnerie dure au-delà du
+                  //    coucher, la date affichée ici change EN DIRECT. ──
+                  if (jour != null) ...[
+                    Text(
+                      '${jour.jourDuMois} ${jour.nomMois}'
+                      ' · ${jour.nomJourSemaine}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 3),
+                    // Date GREGORIENNE DU JOUR BIBLIQUE COURANT — via
+                    // jour.dateGregorienne (PAS DateTime.now()) : bascule
+                    // au coucher du soleil, comme l'écran Accueil
+                    // (« correspond au ${dateJourMoisFrancais(jour.dateGregorienne)} »).
+                    Text(
+                      dateLongueFrancais(jour.dateGregorienne),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.62),
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Jour ${jour.jourDeAnnee}/364'
+                      ' · Année ${etat.anneeBiblique?.libelle ?? ''}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        fontSize: 11,
+                      ),
+                    ),
+                    if (jour.estShabbat) ...[
+                      const SizedBox(height: 7),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.orSolaire
+                              .withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                              color: AppColors.orSolaire
+                                  .withValues(alpha: 0.6)),
+                        ),
+                        child: const Text(
+                          'Shabbat — du coucher au coucher',
+                          style: TextStyle(
+                            color: AppColors.orSolaire,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ] else
+                    // Région polaire (calcul solaire impossible) : repli
+                    // sur la date civile — l'indisponibilité du cycle
+                    // solaire reste signalée ailleurs (§9.4).
+                    Text(
+                      dateLongueFrancais(maintenant),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 12.5,
+                      ),
+                    ),
                   const SizedBox(height: 22),
                   // ── ARRÊTER — coupe la sonnerie native ──
                   Padding(

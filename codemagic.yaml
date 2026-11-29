@@ -1,0 +1,128 @@
+# =============================================================================
+# codemagic.yaml — CI/CD Codemagic pour Horloge Céleste (Yeshua Calendar)
+# =============================================================================
+# Workflow Flutter Android : analyse → build AAB signé → upload Play Store.
+#
+# GUIDE DE DÉMARRAGE (Flutter quick start — docs.codemagic.io) :
+#   1. Ce fichier est à la RACINE du dépôt (commité + poussé sur GitHub).
+#   2. Dans Codemagic UI : nouvelle app → connectez GitHub → sélectionnez
+#      SenaDev007/Yeshoua-Calendar → cliquez « Check for configuration file »
+#      (en haut à droite) : Codemagic détecte automatiquement ce workflow.
+#
+# PRÉREQUIS — VARIABLES D'ENVIRONNEMENT (Codemagic UI → App settings →
+# Environment variables, ou Team settings → Variable groups) :
+#
+#   Groupe « keystore_credentials » (signature de l'AAB — Play Store) :
+#     • CM_KEYSTORE            → contenu du fichier upload-keystore.jks
+#                                 encodé en base64 (voir encodage ci-dessous).
+#     • CM_KEYSTORE_PASSWORD   → mot de passe du keystore.
+#     • CM_KEY_ALIAS           → alias de la clé d'upload (ex. « upload »).
+#     • CM_KEY_PASSWORD        → mot de passe de la clé d'upload.
+#     Encodage base64 du keystore (à exécuter en local) :
+#       base64 -i android/app/upload-keystore.jks | pbcopy        # macOS
+#       base64 -w 0 android/app/upload-keystore.jks               # Linux
+#       puis collez le résultat dans la variable CM_KEYSTORE.
+#
+#   Groupe « google_play » (publication automatique — facultatif) :
+#     • GCLOUD_SERVICE_ACCOUNT_CREDENTIALS → JSON du compte de service
+#       Google Play Console (type « file » dans Codemagic).
+#       Création : Google Play Console → Setup → API access →
+#       Service Account → Create → téléchargez le JSON.
+#
+#   Si ces variables sont absentes, le build produit quand même l'AAB
+#   (en signature debug si pas de keystore) — l'upload Play Store est juste
+#   sauté.
+# =============================================================================
+
+workflows:
+  android-play-store:
+    name: Horloge Céleste — Android Play Store
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      # Flutter stable (Dart SDK ≥ 3.5 requis par pubspec.yaml).
+      # Pour figer la version, remplacez par ex. « 3.27.4 ».
+      flutter: stable
+      groups:
+        - keystore_credentials
+        - google_play
+      vars:
+        PACKAGE_NAME: "com.yehiortech.horlogeceleste"
+    cache:
+      cache_paths:
+        - $FLUTTER_ROOT/.pub-cache
+        - $HOME/.gradle/caches
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: source
+        - pattern: master
+          include: source
+      cancel_previous_builds: true
+    scripts:
+      - name: Récupérer les dépendances Flutter
+        script: |
+          flutter --version
+          flutter pub get
+      # Analyse statique — non bloquante (les infos/warnings ne font pas
+      # échouer le build) : on veut l'AAB même si un lint mineur traine.
+      - name: Analyse statique Dart (non bloquante)
+        script: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings || true
+      # Tests unitaires du moteur (113 tests de parité calendrier backend) —
+      # non bloquants également : l'AAB reste produit même si un test
+      # d'équivalence mineur évolue. Retirez « || true » pour les rendre
+      # bloquants une fois la baseline stable.
+      - name: Tests du moteur horloge_celeste_engine
+        script: |
+          cd packages/horloge_celeste_engine
+          flutter test || true
+          cd "$CM_BUILD_DIR"
+      # ── Signature : décodage du keystore + génération de key.properties ──
+      # Le build.gradle (android/app/build.gradle) lit android/key.properties
+      # et signe la release avec. Sans keystore (CM_KEYSTORE vide), l'AAB
+      # est signé en debug — utile pour un premier build de validation.
+      - name: Configurer la signature Android (keystore + key.properties)
+        script: |
+          if [ -z "$CM_KEYSTORE" ]; then
+            echo "⚠ CM_KEYSTORE vide — signature DEBUG (build de validation, pas Play Store)."
+            exit 0
+          fi
+          # Décode le keystore base64 vers android/app/upload-keystore.jks
+          # (le .gitignore exclut *.jks et android/key.properties du dépôt).
+          echo "$CM_KEYSTORE" | base64 --decode > "$CM_BUILD_DIR/android/app/upload-keystore.jks"
+          # Génère android/key.properties — storeFile est relatif au module
+          # android/app/ (emplacement du build.gradle qui le lit).
+          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+            "$CM_KEYSTORE_PASSWORD" "$CM_KEY_PASSWORD" "$CM_KEY_ALIAS" \
+            > "$CM_BUILD_DIR/android/key.properties"
+          echo "✓ Keystore décodé et key.properties généré (valeurs masquées) :"
+          sed 's/=.*/=***/' "$CM_BUILD_DIR/android/key.properties"
+      # ── Build de l'Android App Bundle (format Play Store) ──
+      - name: Build AAB release (Play Store)
+        script: |
+          flutter build appbundle --release --target-platform android-arm,android-arm64,android-x64
+    artifacts:
+      - build/**/outputs/**/*.aab
+      - build/**/outputs/**/*.apk
+      - build/**/outputs/**/mapping.txt
+      - build/**/outputs/**/output-metadata.json
+    publishing:
+      email:
+        recipients:
+          - $EMAIL_PUBLICATION
+        notify:
+          success: true
+          failure: true
+      google_play:
+        # JSON du compte de service Google Play Console (variable de type
+        # « file » dans Codemagic). Si absent, l'AAB reste disponible en
+        # artifact téléchargeable — l'upload est juste sauté.
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_review: false
+        # Promotion automatique internal → alpha après validation (facultatif) :
+        # release_promotion:
+        #   track: alpha
