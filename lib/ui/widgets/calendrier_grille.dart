@@ -20,6 +20,7 @@ import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
 import 'carte_saisonniere.dart';
+import 'effet_festival.dart';
 import 'images_fetes.dart';
 
 // ─────────────────────────────────────────────────────────────────────
@@ -473,45 +474,10 @@ class CelluleJourAnimee extends StatefulWidget {
   State<CelluleJourAnimee> createState() => _CelluleJourAnimeeState();
 }
 
-class _CelluleJourAnimeeState extends State<CelluleJourAnimee>
-    with SingleTickerProviderStateMixin {
+class _CelluleJourAnimeeState extends State<CelluleJourAnimee> {
   bool _appuye = false;
 
-  /// EFFET FESTIVAL (§7) : halo doré qui PULSE autour des shabbats et des
-  /// fêtes — l'effet « waouh » demandé, visible dès la grille mensuelle.
-  AnimationController? _halo;
-
   bool get _festif => widget.fetes.isNotEmpty || widget.jour.estShabbat;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncHalo();
-  }
-
-  @override
-  void didUpdateWidget(CelluleJourAnimee ancien) {
-    super.didUpdateWidget(ancien);
-    _syncHalo();
-  }
-
-  void _syncHalo() {
-    if (_festif && _halo == null) {
-      _halo = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 1600),
-      )..repeat(reverse: true);
-    } else if (!_festif && _halo != null) {
-      _halo!.dispose();
-      _halo = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _halo?.dispose();
-    super.dispose();
-  }
 
   bool get _estAujourdhui {
     final g = widget.jour.dateGregorienne;
@@ -533,7 +499,7 @@ class _CelluleJourAnimeeState extends State<CelluleJourAnimee>
     // par la NavigationBar morte.
     final couleurFete = aFete ? AppColors.depuisHex(fetes.first.couleur) : null;
     final estAujourdhui = _estAujourdhui;
-    final couleurHalo = aFete ? couleurFete! : AppColors.orSolaire;
+    final couleurFestival = aFete ? couleurFete! : AppColors.orSolaire;
 
     Color fond = Colors.transparent;
     if (j.estShabbat) fond = AppColors.orSolaire.withValues(alpha: 0.14);
@@ -636,26 +602,16 @@ class _CelluleJourAnimeeState extends State<CelluleJourAnimee>
       ),
     );
 
-    // Halo pulsé uniquement pour les jours festifs (économie de rendu).
-    if (_halo == null) return contenu;
-    return AnimatedBuilder(
-      animation: _halo!,
-      builder: (context, _) {
-        final pulse = _halo!.value;
-        return Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: couleurHalo.withValues(alpha: 0.22 + 0.30 * pulse),
-                blurRadius: 7 + 9 * pulse,
-                spreadRadius: 0.6 + 0.8 * pulse,
-              ),
-            ],
-          ),
-          child: contenu,
-        );
-      },
+    // EFFET FESTIVAL réel — feux d'artifice, rubans d'ornement et papier
+    // de fête autour des shabbats et des fêtes de l'Alliance (demande
+    // utilisateur : « comme si on lançait des feux d'artifice »), et NON
+    // un simple halo doré. Version allégée pour les petites cases.
+    if (!_festif) return contenu;
+    return EffetFestival(
+      couleur: couleurFestival,
+      intensite: 0.55,
+      graine: widget.jour.jourDeAnnee,
+      child: contenu,
     );
   }
 }
@@ -737,45 +693,10 @@ class CarteJourAnimee extends StatefulWidget {
   State<CarteJourAnimee> createState() => _CarteJourAnimeeState();
 }
 
-class _CarteJourAnimeeState extends State<CarteJourAnimee>
-    with SingleTickerProviderStateMixin {
+class _CarteJourAnimeeState extends State<CarteJourAnimee> {
   bool _appuye = false;
 
-  /// EFFET FESTIVAL (§7) : halo pulsé autour des cartes de shabbat et de
-  /// fêtes — effet « waouh » en mode cartes.
-  AnimationController? _halo;
-
   bool get _festif => widget.fetes.isNotEmpty || widget.jour.estShabbat;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncHalo();
-  }
-
-  @override
-  void didUpdateWidget(CarteJourAnimee ancien) {
-    super.didUpdateWidget(ancien);
-    _syncHalo();
-  }
-
-  void _syncHalo() {
-    if (_festif && _halo == null) {
-      _halo = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 1700),
-      )..repeat(reverse: true);
-    } else if (!_festif && _halo != null) {
-      _halo!.dispose();
-      _halo = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _halo?.dispose();
-    super.dispose();
-  }
 
   bool get _estAujourdhui {
     final g = widget.jour.dateGregorienne;
@@ -794,7 +715,7 @@ class _CarteJourAnimeeState extends State<CarteJourAnimee>
     final aFete = fetes.isNotEmpty;
     final couleurFete = aFete ? AppColors.depuisHex(fetes.first.couleur) : null;
     final estAujourdhui = _estAujourdhui;
-    final couleurHalo = aFete ? couleurFete! : AppColors.orSolaire;
+    final couleurFestival = aFete ? couleurFete! : AppColors.orSolaire;
     // Image par priorité : fête du jour → début de trimestre (Tête de
     // l'année — nouvelle saison) → Shabbat.
     final assetFete = imagePourJour(j, fetes);
@@ -956,27 +877,16 @@ class _CarteJourAnimeeState extends State<CarteJourAnimee>
       ),
     );
 
-    // Halo pulsé AROUND la carte — effet de festival pour le shabbat et
-    // chaque fête de l'Alliance (§7).
-    if (_halo == null) return contenu;
-    return AnimatedBuilder(
-      animation: _halo!,
-      builder: (context, _) {
-        final pulse = _halo!.value;
-        return Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: couleurHalo.withValues(alpha: 0.20 + 0.32 * pulse),
-                blurRadius: 10 + 12 * pulse,
-                spreadRadius: 0.8 + 1.2 * pulse,
-              ),
-            ],
-          ),
-          child: contenu,
-        );
-      },
+    // EFFET FESTIVAL complet AROUND la carte — feux d'artifice qui
+    // éclatent, rubans d'ornement multicolores et confettis de papier qui
+    // tombent, pour le shabbat et chaque fête de l'Alliance (demande
+    // utilisateur — remplace le halo doré rejeté).
+    if (!_festif) return contenu;
+    return EffetFestival(
+      couleur: couleurFestival,
+      intensite: 1.0,
+      graine: widget.jour.jourDeAnnee,
+      child: contenu,
     );
   }
 }

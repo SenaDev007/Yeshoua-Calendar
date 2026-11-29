@@ -22,6 +22,7 @@ import '../../state/settings_controller.dart';
 import '../widgets/calendrier_grille.dart';
 import '../widgets/carte_saisonniere.dart';
 import '../widgets/cartes.dart';
+import '../widgets/effet_festival.dart';
 import '../widgets/fetes_et_saisons.dart';
 import '../widgets/fiche_jour.dart';
 import '../widgets/images_fetes.dart';
@@ -606,11 +607,11 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
           ),
         const SizedBox(height: 6),
         if (_jourSelectionne != null)
-          FicheJour(
+          _ficheJourFestive(
             jour: _jourSelectionne!,
             annee: annee,
             fetes: fetesSelectionnees,
-            modeHebreu: hebreu,
+            hebreu: hebreu,
           ),
         const SizedBox(height: 14),
         const LegendeCalendrier(),
@@ -647,6 +648,34 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
                       maintenant: _dateJourEnCours(etat))),
             ),
       ],
+    );
+  }
+
+  // ── EFFET FESTIVAL sur la fiche du jour — feux d'artifice qui éclatent,
+  //    rubans d'ornement multicolores et papier de fête quand le jour
+  //    sélectionné est un shabbat ou une fête de l'Alliance (demande
+  //    utilisateur : « comme si on lançait des feux d'artifice »).
+  Widget _ficheJourFestive({
+    required JourBiblique jour,
+    required AnneeBiblique annee,
+    required List<FeteBiblique> fetes,
+    required bool hebreu,
+  }) {
+    final fiche = FicheJour(
+      jour: jour,
+      annee: annee,
+      fetes: fetes,
+      modeHebreu: hebreu,
+    );
+    if (!jour.estShabbat && fetes.isEmpty) return fiche;
+    final couleur = fetes.isNotEmpty
+        ? AppColors.depuisHex(fetes.first.couleur)
+        : AppColors.orSolaire;
+    return EffetFestival(
+      couleur: couleur,
+      intensite: 1.0,
+      graine: jour.jourDeAnnee,
+      child: fiche,
     );
   }
 
@@ -1176,11 +1205,11 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
           const SizedBox(height: 12),
         ],
         if (_jourSelectionne != null)
-          FicheJour(
+          _ficheJourFestive(
             jour: _jourSelectionne!,
             annee: annee,
             fetes: fetesSelectionnees,
-            modeHebreu: hebreu,
+            hebreu: hebreu,
           ),
         const SizedBox(height: 14),
         TitreSection(
@@ -1369,11 +1398,11 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
               ? Container(
                   key: ValueKey(
                       'fiche-${jourSelectionneEffectif.jourDeAnnee}-${jourSelectionneEffectif.dateGregorienne.year}'),
-                  child: FicheJour(
+                  child: _ficheJourFestive(
                     jour: jourSelectionneEffectif,
                     annee: annee,
                     fetes: fetesSelectionnees,
-                    modeHebreu: hebreu,
+                    hebreu: hebreu,
                   ),
                 )
               : const SizedBox.shrink(),
