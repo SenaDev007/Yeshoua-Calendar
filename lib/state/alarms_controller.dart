@@ -23,7 +23,6 @@ import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
 
 import '../services/prayer_alarm_engine.dart';
 import '../services/settings_store.dart';
-import '../services/wallpaper_service.dart';
 import 'horloge_controller.dart';
 
 /// Une alarme spirituelle (RHEMA) telle qu'affichée dans l'écran Alarmes.
@@ -197,7 +196,7 @@ class AlarmsController extends Notifier<AlarmsState> {
     }
   }
 
-  /// Replanification native en arrière-plan + instantané du verrouillage.
+  /// Replanification native en arrière-plan.
   Future<void> _replanifierArrierePlan({required bool forcer}) async {
     try {
       await PrayerAlarmEngine.instance.reprogrammer(
@@ -206,7 +205,6 @@ class AlarmsController extends Notifier<AlarmsState> {
       // L'interface reste à jour même si les appels natifs échouent — la
       // prochaine replanification (démarrage, changement de jour) retente.
     }
-    unawaited(WallpaperService.actualiserSnapshot());
   }
 
   /// Active / désactive une alarme puis replanifie nativement (§8.4).

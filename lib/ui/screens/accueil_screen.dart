@@ -10,13 +10,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
 import '../../state/alarms_controller.dart';
 import '../../state/horloge_controller.dart';
+import '../widgets/bandeau_fete.dart';
 import '../widgets/carte_saisonniere.dart';
 import '../widgets/cartes.dart';
+import '../widgets/images_fetes.dart';
 import 'parametres_screen.dart';
 
 class AccueilScreen extends ConsumerWidget {
@@ -32,6 +33,50 @@ class AccueilScreen extends ConsumerWidget {
     final enNuit = periode is NuitEnCours;
     final enJour = periode is JourEnCours;
     final indisponible = periode is PeriodeIndisponible;
+
+    // ── SOLLENNITÉ EN COURS (bandeau défilant) — fête biblique active, ou
+    //    Shabbat dès son entrée au COUCHER DU SOLEIL (le jour biblique
+    //    bascule au coucher : jour.estShabbat est vrai dès l'entrée réelle). ──
+    EvenementFeteEnCours? solennite;
+    final annee = etat.anneeBiblique;
+    if (jour != null && annee != null) {
+      for (final fete in annee.fetes) {
+        final jourOuverture = annee.jourPourDate(fete.dateGregorienne);
+        if (jourOuverture == null) continue;
+        final ecart = jour.jourDeAnnee - jourOuverture.jourDeAnnee;
+        if (ecart >= 0 && ecart < fete.dureeJours) {
+          final restants = fete.dureeJours - ecart;
+          final resteCoucher = etat.prochainCoucher == null
+              ? Duration.zero
+              : etat.prochainCoucher!.difference(etat.maintenant);
+          final finCoucher = resteCoucher <= Duration.zero
+              ? ''
+              : ' — se termine dans ${dureeLisible(resteCoucher)} '
+                  '(au coucher du soleil)';
+          solennite = EvenementFeteEnCours(
+            nom: fete.nomFr,
+            assetImage: imagePourFete(fete),
+            dureeTexte: fete.dureeJours > 1
+                ? 'Jour ${ecart + 1} sur ${fete.dureeJours}${restants > 1 ? ' — encore ${restants - 1} jour${restants > 2 ? 's' : ''}' : ''}$finCoucher'
+                : 'Jusqu\u2019au coucher du soleil$finCoucher',
+            versets: versetsPourFete(fete.id),
+          );
+          break;
+        }
+      }
+    }
+    solennite ??= (jour?.estShabbat ?? false)
+        ? EvenementFeteEnCours(
+            nom: 'Shabbat',
+            assetImage: imageShabbat,
+            dureeTexte: etat.prochainCoucher == null
+                ? 'Du coucher au coucher — repos saint'
+                : 'En cours — se termine dans '
+                    '${dureeLisible(etat.prochainCoucher!.difference(etat.maintenant))} '
+                    '(au coucher du soleil)',
+            versets: versetsPourFete('shabbat'),
+          )
+        : null;
 
     // Prochain rendez-vous spirituel = première alarme planifiée à venir
     // (les trois RHEMA + les alarmes personnalisées §8.5).
@@ -59,6 +104,11 @@ class AccueilScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        // ── Bandeau défilant de la solennité en cours (fête ou Shabbat,
+        //    dès son entrée au coucher du soleil) — image + durée + versets. ──
+        if (solennite != null)
+          BandeauFeteEnCours(evenement: solennite),
+
         // ── Date biblique + heure civile, habillées de l'image de saison
         //    (même principe d'embellissement que la page web
         //    /calendrier-biblique : image sous voile dégradé) ──
@@ -105,7 +155,9 @@ class AccueilScreen extends ConsumerWidget {
               ),
               Text(
                 jour != null
-                    ? '${jour.jourDuMois} ${jour.nomMois} — ${jour.nomJourSemaine}'
+                    ? '${jour.jourDuMois} ${jour.nomMois} — correspond au '
+                        '${etat.maintenant.day} '
+                        '${moisFrancais[etat.maintenant.month - 1]}'
                     : '—',
                 style: const TextStyle(
                   color: AppColors.blanc,
@@ -172,6 +224,8 @@ class AccueilScreen extends ConsumerWidget {
             nuit: true,
             nom: (periode as NuitEnCours).veille.nom,
             sousTitre: (periode).veille.sousTitre,
+            dateDuJour:
+                'Aujourd\u2019hui — ${dateLongueFrancais(etat.maintenant)}',
             horodatageCourant: etat.maintenant,
             progression: (periode).veille.progression,
             complement:
@@ -182,6 +236,8 @@ class AccueilScreen extends ConsumerWidget {
             nuit: false,
             nom:
                 '${_ordinalHeure((periode as JourEnCours).heure.numero)} heure saisonnière',
+            dateDuJour:
+                'Aujourd\u2019hui — ${dateLongueFrancais(etat.maintenant)}',
             sousTitre:
                 '${(periode).parties[_partieActive((periode).parties)].designation} · heures ${(periode).parties[_partieActive((periode).parties)].de}–${(periode).parties[_partieActive((periode).parties)].a}',
             horodatageCourant: etat.maintenant,

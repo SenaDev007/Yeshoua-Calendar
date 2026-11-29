@@ -1,68 +1,76 @@
 package com.yehiortech.horlogeceleste
 
-import android.app.WallpaperManager
-import android.content.ComponentName
-import android.content.Intent
-import com.yehiortech.horlogeceleste.wallpaper.HorlogeWallpaperService
+import com.yehiortech.horlogeceleste.alarme.AlarmeScheduler
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
-    /// Canal « écran de verrouillage » (§9.5) : ouverture du sélecteur
-    /// de fonds d'écran animés pré-sélectionné sur notre service natif,
-    /// et consultation de l'état actif (notre wallpaper courant ?).
-    private val canalWallpaper = "horloge_celeste/wallpaper"
+    /// Canal « alarmes natives » : la planification passe par
+    /// AlarmManager.setAlarmClock (API officielle des réveils) — les
+    /// alarmes sonnent même en veille, même en Doze, même si la
+    /// permission d'alarmes exactes est refusée, même téléphone jamais
+    /// rouverte (réarmement natif quotidien + reprise au boot).
+    private val canalAlarmes = "horloge_celeste/alarmes"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, canalWallpaper)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, canalAlarmes)
             .setMethodCallHandler { appel, resultat ->
                 when (appel.method) {
-                    "ouvrirChoixWallpaper" -> {
+                    "planifierAlarme" -> {
                         try {
-                            // Sélecteur système PRÉ-SÉLECTIONNÉ sur l'Horloge
-                            // Céleste : un seul appui supplémentaire suffit.
-                            val intention = Intent(
-                                WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER
-                            )
-                            intention.putExtra(
-                                WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                                ComponentName(
-                                    this,
-                                    HorlogeWallpaperService::class.java
+                            val arguments =
+                                appel.arguments() as? Map<*, *> ?: emptyMap<Any, Any>()
+                            val id = (arguments["id"] as Number).toInt()
+                            val titre = arguments["titre"] as? String ?: "Alarme"
+                            val corps = arguments["corps"] as? String ?: ""
+                            val son = arguments["son"] as? String ?: "shofar"
+                            val mode = arguments["mode"] as? String
+                                ?: AlarmeScheduler.MODE_ALARME
+                            val repetitionHeure =
+                                (arguments["repetitionHeure"] as? Number)?.toInt()
+                            val repetitionMinute =
+                                (arguments["repetitionMinute"] as? Number)?.toInt()
+                            // Quotidienne : l'instant natif est calculé ici
+                            // (prochaine occurrence) — l'instant Dart est
+                            // fourni pour les alarmes ponctuelles.
+                            val epochMs: Long = if (repetitionHeure != null &&
+                                repetitionMinute != null && repetitionHeure >= 0
+                            ) {
+                                AlarmeScheduler.prochaineOccurrence(
+                                    repetitionHeure,
+                                    repetitionMinute,
+                                    System.currentTimeMillis(),
                                 )
-                            )
-                            startActivity(intention)
-                            resultat.success(true)
-                        } catch (e: Exception) {
-                            // Repli : ouverture du sélecteur générique.
-                            try {
-                                startActivity(
-                                    Intent(
-                                        WallpaperManager
-                                            .ACTION_LIVE_WALLPAPER_CHOOSER
-                                    )
-                                )
-                                resultat.success(true)
-                            } catch (_: Exception) {
-                                resultat.success(false)
+                            } else {
+                                (arguments["epochMs"] as Number).toLong()
                             }
+                            AlarmeScheduler.planifier(
+                                this, id, titre, corps, son, epochMs, mode,
+                                repetitionHeure, repetitionMinute,
+                            )
+                            resultat.success(true)
+                        } catch (_: Exception) {
+                            resultat.success(false)
                         }
                     }
-                    "estWallpaperActif" -> {
+                    "annulerAlarme" -> {
                         try {
-                            val gestionnaire =
-                                WallpaperManager.getInstance(this)
-                            val info = gestionnaire.wallpaperInfo
-                            // WallpaperInfo.getComponent() : ComponentName du
-                            // service (API officielle — il n'existe PAS de
-                            // getter « service », d'où l'erreur de compil).
-                            val actif = info != null &&
-                                    info.component.className ==
-                                    HorlogeWallpaperService::class.java.name
-                            resultat.success(actif)
+                            val arguments =
+                                appel.arguments() as? Map<*, *> ?: emptyMap<Any, Any>()
+                            val id = (arguments["id"] as Number).toInt()
+                            AlarmeScheduler.annuler(this, id)
+                            resultat.success(true)
+                        } catch (_: Exception) {
+                            resultat.success(false)
+                        }
+                    }
+                    "annulerToutAlarmes" -> {
+                        try {
+                            AlarmeScheduler.annulerTout(this)
+                            resultat.success(true)
                         } catch (_: Exception) {
                             resultat.success(false)
                         }

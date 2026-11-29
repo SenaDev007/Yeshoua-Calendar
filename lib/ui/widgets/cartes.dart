@@ -198,6 +198,7 @@ class CartePeriodeVisuelle extends StatelessWidget {
     required this.horodatageCourant,
     required this.progression,
     required this.complement,
+    this.dateDuJour,
   });
 
   final bool nuit;
@@ -206,6 +207,11 @@ class CartePeriodeVisuelle extends StatelessWidget {
   final DateTime horodatageCourant;
   final double progression;
   final String complement;
+
+  /// Date du jour affichée EN HAUT de la carte, au-dessus du label
+  /// « JOUR — HEURE SAISONNIÈRE » (demande utilisateur) :
+  /// « Aujourd'hui — dimanche 29 novembre 2026 », calculée dynamiquement.
+  final String? dateDuJour;
 
   /// GIF animé de la phase en cours (aucun texte dans l'image).
   static const _gifJour = 'assets/images/periode-jour.gif';
@@ -273,6 +279,23 @@ class CartePeriodeVisuelle extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  // Date du jour — au-dessus du label de phase (demande
+                  // utilisateur : « aujourd'hui dimanche 29 novembre 2026 »).
+                  if (dateDuJour != null) ...[
+                    Text(
+                      dateDuJour!,
+                      style: const TextStyle(
+                        color: AppColors.blanc,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        shadows: [
+                          Shadow(color: AppColors.ardoise, blurRadius: 8),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   Row(
                     children: [
                       Icon(

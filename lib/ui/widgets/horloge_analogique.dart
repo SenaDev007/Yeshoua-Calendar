@@ -45,6 +45,7 @@ class HorlogeAnalogique extends StatefulWidget {
     super.key,
     required this.labelPeriode,
     required this.sousLabelPeriode,
+    required this.dateAffichee,
     required this.nuit,
     required this.dernierCoucher,
     required this.trotteuseFluide,
@@ -52,6 +53,12 @@ class HorlogeAnalogique extends StatefulWidget {
 
   final String labelPeriode;
   final String sousLabelPeriode;
+
+  /// Date du jour affichée sous les lettres Aleph Tav du médaillon —
+  /// « dimanche 29 novembre » (demande utilisateur : préciser le jour et
+  /// la date, calculés dynamiquement).
+  final String dateAffichee;
+
   final bool nuit;
 
   /// Coucher du soleil RÉEL déclenchant le cycle biblique en cours
@@ -168,6 +175,7 @@ class _HorlogeAnalogiqueState extends State<HorlogeAnalogique>
           instant: instant,
           labelPeriode: widget.labelPeriode,
           sousLabelPeriode: widget.sousLabelPeriode,
+          dateAffichee: widget.dateAffichee,
           nuit: widget.nuit,
           dernierCoucher: widget.dernierCoucher,
           trotteuseFluide: _fluide,
@@ -183,6 +191,7 @@ class _PeintureCadran extends CustomPainter {
     required this.instant,
     required this.labelPeriode,
     required this.sousLabelPeriode,
+    required this.dateAffichee,
     required this.nuit,
     required this.dernierCoucher,
     required this.trotteuseFluide,
@@ -193,6 +202,7 @@ class _PeintureCadran extends CustomPainter {
   final DateTime instant;
   final String labelPeriode;
   final String sousLabelPeriode;
+  final String dateAffichee;
   final bool nuit;
   final DateTime? dernierCoucher;
 
@@ -398,10 +408,13 @@ class _PeintureCadran extends CustomPainter {
         ..color = AppColors.orSolaire.withValues(alpha: 0.75),
     );
 
-    // ── Médaillon central : heure CIVILE (conforme aux aiguilles et à
-    // l'horloge numérique — l'ancien médaillon affichait l'heure biblique
-    // continue, décalée de +6 h par rapport au cadran, ce qui se lisait
-    // comme une fausse heure) + période biblique en cours ──
+    // ── Médaillon central : LETTRES HÉBRAÏQUES ALEPH TAV (את) — la
+    // signature de l'Éternel (l'équivalent hébraïque de « Alpha et
+    // Oméga », Apocalypse 22:13) — grosses, stylées, LUMINEUSES, puis la
+    // date du jour (« dimanche 29 novembre ») et la période biblique en
+    // cours. L'ancienne heure civile + horloge numérique ont été RETIRÉES
+    // (demande utilisateur : « c'est une horloge analogique, il ne faut
+    // pas encore de numérique dedans »).
     final rayonMedaillon = rayon * 0.34;
     canvas.drawCircle(centre, rayonMedaillon,
         Paint()..color = nuit ? AppColors.ardoise : AppColors.bleuCielNuit);
@@ -413,57 +426,119 @@ class _PeintureCadran extends CustomPainter {
         ..strokeWidth = 1.6
         ..color = AppColors.orSolaire,
     );
+
+    // Aleph Tav — lettres nettes dorées avec DOUBLE HALO lumineux (ombres
+    // de texte : halo rapproché intense + halo large diffus).
+    final tpAlephTav = TextPainter(
+      textDirection: TextDirection.rtl,
+      textAlign: TextAlign.center,
+    );
+    tpAlephTav.text = TextSpan(
+      text: 'את',
+      style: TextStyle(
+        color: AppColors.orVif,
+        fontSize: rayon * 0.285,
+        fontWeight: FontWeight.w800,
+        letterSpacing: rayon * 0.012,
+        shadows: [
+          Shadow(
+            color: AppColors.orSolaire.withValues(alpha: 0.95),
+            blurRadius: rayon * 0.05,
+          ),
+          Shadow(
+            color: AppColors.orSolaire.withValues(alpha: 0.55),
+            blurRadius: rayon * 0.11,
+          ),
+          Shadow(
+            color: Colors.white.withValues(alpha: 0.6),
+            blurRadius: rayon * 0.018,
+          ),
+        ],
+      ),
+    );
+    tpAlephTav.layout();
+
+    // Date du jour : « dimanche 29 novembre ».
+    final tpDate = TextPainter(
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    );
+    tpDate.text = TextSpan(
+      text: dateAffichee,
+      style: TextStyle(
+        color: (nuit ? AppColors.orPastel : AppColors.blanc)
+            .withValues(alpha: 0.95),
+        fontSize: rayon * 0.075,
+        fontWeight: FontWeight.w700,
+        height: 1.2,
+      ),
+    );
+    tpDate.layout(maxWidth: rayonMedaillon * 1.78);
+
+    // Période biblique en cours (veille / heure saisonnière) — conservée.
     final tpPeriode = TextPainter(
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.center,
     );
     tpPeriode.text = TextSpan(
-      text: 'HEURE CIVILE\n',
+      text: labelPeriode,
       style: TextStyle(
         color: (nuit ? AppColors.orVif : AppColors.bleuCiel)
             .withValues(alpha: 0.85),
-        fontSize: rayon * 0.052,
+        fontSize: rayon * 0.050,
         fontWeight: FontWeight.w800,
         letterSpacing: 1.0,
         height: 1.25,
       ),
-      children: [
-        TextSpan(
-          text: '${instant.hour.toString().padLeft(2, '0')} h '
-              '${instant.minute.toString().padLeft(2, '0')}',
-          style: TextStyle(
-            color: AppColors.orVif,
-            fontSize: rayon * 0.105,
-            fontWeight: FontWeight.w800,
-            height: 1.15,
-          ),
-        ),
-        TextSpan(
-          text: '\n$labelPeriode',
-          style: TextStyle(
-            color: (nuit ? AppColors.orPastel : AppColors.blanc)
-                .withValues(alpha: 0.9),
-            fontSize: rayon * 0.058,
-            fontWeight: FontWeight.w700,
-            height: 1.3,
-          ),
-        ),
-        TextSpan(
-          text: '\n${sousLabelPeriode}',
-          style: TextStyle(
-            color: (nuit ? AppColors.orPastel : AppColors.blanc)
-                .withValues(alpha: 0.7),
-            fontSize: rayon * 0.045,
-            fontWeight: FontWeight.w500,
-            height: 1.25,
-          ),
-        ),
-      ],
     );
-    tpPeriode.layout(maxWidth: rayonMedaillon * 1.7);
+    tpPeriode.layout(maxWidth: rayonMedaillon * 1.78);
+
+    final tpSous = TextPainter(
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    );
+    tpSous.text = TextSpan(
+      text: sousLabelPeriode,
+      style: TextStyle(
+        color: (nuit ? AppColors.orPastel : AppColors.blanc)
+            .withValues(alpha: 0.7),
+        fontSize: rayon * 0.042,
+        fontWeight: FontWeight.w500,
+        height: 1.2,
+      ),
+    );
+    tpSous.layout(maxWidth: rayonMedaillon * 1.78);
+
+    // Empilement vertical centré : את / date / période / sous-titre.
+    final ecartAt = rayon * 0.030;
+    final ecartDate = rayon * 0.020;
+    final ecartPeriode = rayon * 0.014;
+    final totalH = tpAlephTav.height +
+        ecartAt +
+        tpDate.height +
+        ecartDate +
+        tpPeriode.height +
+        ecartPeriode +
+        tpSous.height;
+    var curseurY = centre.dy - totalH / 2;
+    tpAlephTav.paint(
+      canvas,
+      Offset(centre.dx - tpAlephTav.width / 2, curseurY),
+    );
+    curseurY += tpAlephTav.height + ecartAt;
+    tpDate.paint(
+      canvas,
+      Offset(centre.dx - tpDate.width / 2, curseurY),
+    );
+    curseurY += tpDate.height + ecartDate;
     tpPeriode.paint(
       canvas,
-      centre - Offset(tpPeriode.width / 2, tpPeriode.height / 2),
+      Offset(centre.dx - tpPeriode.width / 2, curseurY),
+    );
+    curseurY += tpPeriode.height + ecartPeriode;
+    tpSous.paint(
+      canvas,
+      Offset(centre.dx - tpSous.width / 2, curseurY),
     );
 
     // ── AIGUILLES À L'HEURE CIVILE RÉELLE (conformes à l'heure numérique) ──
@@ -537,6 +612,7 @@ class _PeintureCadran extends CustomPainter {
       ancien.instant != instant ||
       ancien.labelPeriode != labelPeriode ||
       ancien.sousLabelPeriode != sousLabelPeriode ||
+      ancien.dateAffichee != dateAffichee ||
       ancien.nuit != nuit ||
       ancien.trotteuseFluide != trotteuseFluide ||
       ancien.dernierCoucher != dernierCoucher ||

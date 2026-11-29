@@ -159,6 +159,27 @@ class BandeauSaisonnier extends StatelessWidget {
               child: DecoratedBox(
                   decoration:
                       BoxDecoration(gradient: ImageSaison.voile(saison)))),
+          // VOILE VERTICAL RENFORCÉ : les images de saison, très lumineuses
+          // par endroits, rendaient les petits textes (jour de l'année,
+          // heure civile…) lisibles seulement « en écarquillant les yeux »
+          // (demande utilisateur) — dégradé sombre additionnel, plus dense
+          // en bas où se trouve la majorité du texte.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppColors.ardoise.withValues(alpha: 0.34),
+                    AppColors.ardoise.withValues(alpha: 0.16),
+                    AppColors.ardoise.withValues(alpha: 0.58),
+                  ],
+                  stops: const [0.0, 0.40, 1.0],
+                ),
+              ),
+            ),
+          ),
           // Liseré doré signature.
           Positioned.fill(
             child: IgnorePointer(

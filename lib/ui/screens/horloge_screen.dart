@@ -99,6 +99,8 @@ class HorlogeScreen extends ConsumerWidget {
                       child: HorlogeAnalogique(
                         labelPeriode: labelPeriode,
                         sousLabelPeriode: sousLabel,
+                        dateAffichee:
+                            dateJourMoisFrancais(etat.maintenant),
                         nuit: enNuit,
                         dernierCoucher: dernierCoucher,
                         trotteuseFluide: settings.trotteuseFluide,

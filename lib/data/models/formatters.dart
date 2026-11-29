@@ -166,6 +166,12 @@ List<String> entetesGrille(bool hebreu) => hebreu
 String dateLongueFrancais(DateTime d) =>
     '${joursFrancais[d.weekday - 1]} ${d.day} ${moisFrancais[d.month - 1]} ${d.year}';
 
+/// Date SANS année : « dimanche 29 novembre » — médaillon central de
+/// l'horloge analogique et bandeau de fête (demande utilisateur :
+/// préciser le jour ET la date, dynamiquement).
+String dateJourMoisFrancais(DateTime d) =>
+    '${joursFrancais[d.weekday - 1]} ${d.day} ${moisFrancais[d.month - 1]}';
+
 /// Date ABRÉGÉE « mer. 18 nov. 2026 » — pour les espaces exigus du
 /// calendrier (vues Semaine / Mois / Cartes — évite tout chevauchement).
 String dateCourteFrancais(DateTime d) =>

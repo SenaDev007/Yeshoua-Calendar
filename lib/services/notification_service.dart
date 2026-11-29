@@ -1,17 +1,25 @@
-/// ⭐ SERVICE DE NOTIFICATIONS — PHASE 7 (§8).
+/// ⭐ SERVICE DE NOTIFICATIONS — PHASE 7 (§8), PLANIFICATION NATIVE.
 ///
-/// Notifications locales natives pour les trois alarmes spirituelles :
+/// Depuis cette version, les ALARMES sont planifiées par le code natif
+/// Kotlin via [AlarmeNative] (AlarmManager.setAlarmClock — API officielle
+/// des réveils : sonnerie plein écran, flux ALARM, réarmement quotidien
+/// natif, reprise au boot) — l'ancienne planification par le plugin
+/// flutter_local_notifications sonnait parfois muette (permission
+/// SCHEDULE_EXACT_ALARM refusée, OEM tuant l'app, canal figé).
+/// Le plugin reste utilisé pour :
+///   • la demande des permissions (POST_NOTIFICATIONS, alarmes exactes,
+///     exemption d'optimisation de batterie) ;
+///   • le test de sonnerie immédiat (§8.4) ;
+///   • la purge des alarmes planifiées par les anciennes versions
+///     (cancelAll à chaque reprogrammation — jamais de double sonnerie).
+///
+/// Alarmes :
 ///   1. RHEMA du matin — heure locale choisie par l'utilisateur (05 h 00
 ///      par défaut ; répétition quotidienne) ;
-///   2. Préparation du soir — coucher du soleil réel − 5 minutes (one-shot
-///      replanifié chaque jour et à chaque changement de position) ;
-///   3. RHEMA du soir — au coucher du soleil réel (one-shot replanifié).
-///
-/// Les restrictions des systèmes mobiles sont gérées explicitement
-/// (§8.4) : permissions Android 13+ (POST_NOTIFICATIONS), alarmes exactes
-/// Android 12+ (SCHEDULE_EXACT_ALARM — repli « inexact » si refusées),
-/// son personnalisé, vibration, reprogrammation après redémarrage
-/// (BOOT_COMPLETED via le plugin) et après changement de localisation.
+///   2. RHEMA du soir — au coucher du soleil réel (one-shot replanifié
+///      chaque jour et à chaque changement de position) ;
+///   3. Alarmes personnalisées + shofars d'entrée (Shabbat et fêtes) et
+///      rappels J-7 / J-3 / J-24 h.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -20,6 +28,8 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
+import 'alarme_native.dart';
 
 class NotificationService {
   NotificationService._();
@@ -103,10 +113,9 @@ class NotificationService {
       } catch (_) {
         // Appareil sans gestion d'optimisation (rare) : ignorer.
       }
-      // Mémorise la décision système (Permission.scheduleExactAlarm —
-      // permission_handler) : zonedSchedule lèverait une exception en mode
-      // exact sans permission — ce qui LAISSAIT LES ALARMES MUETTES.
-      // Désormais : repli inexact automatique (voir _planifierRobuste).
+      // Mémorise la décision système (information affichée dans l'écran
+      // Alarmes) — la planification est native (setAlarmClock), donc
+      // fonctionnelle même sans alarmes exactes.
       _exactAutorisees = await _verifierAlarmesExactes();
       await _creerCanauxAndroid();
     }
@@ -126,55 +135,75 @@ class NotificationService {
     }
   }
 
-  /// Planification ROBUSTE : tente le mode EXACT, et si le système le
-  /// refuse (permission absente, OEM restrictif), replie automatiquement
-  /// sur le mode INEXACT — l'alarme sonne DANS TOUS LES CAS (l'ancien code
-  /// laissait l'exception avalée par les catch du moteur : alarmes jamais
-  /// déclenchées — défaut majeur corrigé).
-  Future<void> _planifierRobuste({
+  /// Planifie le RHEMA du matin — répétition QUOTIDIENNE à l'heure locale
+  /// choisie par l'utilisateur (05 h 00 par défaut, réglable §8.4).
+  /// PLANIFICATION NATIVE (setAlarmClock) : le réarmement quotidien est
+  /// fait par le code Kotlin — même téléphone jamais rouverte.
+  Future<void> planifierRhemaMatin({
     required int id,
     required String titre,
     required String corps,
-    required tz.TZDateTime cible,
-    required NotificationDetails details,
-    required String payload,
-    bool repetitionQuotidienne = false,
+    required bool vibration,
+    required String son,
+    required int heure,
+    required int minute,
   }) async {
-    try {
-      await _plugin.zonedSchedule(
-        id,
-        titre,
-        corps,
-        cible,
-        details,
-        matchDateTimeComponents:
-            repetitionQuotidienne ? DateTimeComponents.time : null,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        payload: payload,
-      );
-    } catch (_) {
-      // Repli : inexact (l'alarme sonne dans une fenêtre système large).
-      try {
-        await _plugin.zonedSchedule(
-          id,
-          titre,
-          corps,
-          cible,
-          details,
-          matchDateTimeComponents:
-              repetitionQuotidienne ? DateTimeComponents.time : null,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          payload: payload,
-        );
-      } catch (_) {
-        // Double échec (fuseau, système) : l'appelant journalise au besoin.
-        rethrow;
-      }
-    }
+    await AlarmeNative.planifier(
+      id: id,
+      titre: titre,
+      corps: corps,
+      son: son,
+      mode: AlarmeNative.modeAlarme,
+      heure: heure,
+      minute: minute,
+    );
+  }
+
+  /// Planifie une ALARME PERSONNALISÉE (§8.5) — répétition quotidienne à
+  /// l'heure choisie, sonnerie au choix, plein écran, alarme native exacte.
+  Future<void> planifierPersonnalisee({
+    required int id,
+    required String titre,
+    required String corps,
+    required bool vibration,
+    required String son,
+    required int heure,
+    required int minute,
+  }) async {
+    await AlarmeNative.planifier(
+      id: id,
+      titre: titre,
+      corps: corps,
+      son: son,
+      mode: AlarmeNative.modeAlarme,
+      heure: heure,
+      minute: minute,
+    );
+  }
+
+  /// Planifie une alarme du soir / un shofar d'entrée / un rappel (one-shot)
+  /// à un instant précis — PLANIFICATION NATIVE :
+  ///   • payload « rappel… » → notification sonore (mode rappel) ;
+  ///   • sinon → écran de sonnerie plein écran (mode alarme).
+  Future<void> planifierOneShot({
+    required int id,
+    required String titre,
+    required String corps,
+    required DateTime instant,
+    required bool vibration,
+    required String son,
+    String payload = 'alarme_soir',
+  }) async {
+    if (!instant.isAfter(DateTime.now())) return;
+    final estRappel = payload.startsWith('rappel');
+    await AlarmeNative.planifier(
+      id: id,
+      titre: titre,
+      corps: corps,
+      son: son,
+      mode: estRappel ? AlarmeNative.modeRappel : AlarmeNative.modeAlarme,
+      instant: instant,
+    );
   }
 
   /// Ouvre l'écran système des alarmes exactes (Android 12+) via
@@ -268,87 +297,6 @@ class NotificationService {
     }
   }
 
-  /// Planifie le RHEMA du matin — répétition QUOTIDIENNE à l'heure locale
-  /// choisie par l'utilisateur (05 h 00 par défaut, réglable §8.4).
-  Future<void> planifierRhemaMatin({
-    required int id,
-    required String titre,
-    required String corps,
-    required bool vibration,
-    required String son,
-    required int heure,
-    required int minute,
-  }) async {
-    final now = tz.TZDateTime.now(tz.local);
-    var cible =
-        tz.TZDateTime(tz.local, now.year, now.month, now.day, heure, minute);
-    if (!cible.isAfter(now)) {
-      cible = cible.add(const Duration(days: 1));
-    }
-    // Répétition quotidienne à la même heure locale — le coucher du
-    // soleil n'étant PAS concerné, une répétition fixe est correcte.
-    // Planification robuste : exact, puis inexact si le système refuse.
-    await _planifierRobuste(
-      id: id,
-      titre: titre,
-      corps: corps,
-      cible: cible,
-      details: _details(vibration: vibration, son: son),
-      payload: 'rhema_matin',
-      repetitionQuotidienne: true,
-    );
-  }
-
-  /// Planifie une ALARME PERSONNALISÉE (§8.5) — répétition quotidienne à
-  /// l'heure choisie, sonnerie au choix, plein écran, exacte si permise.
-  Future<void> planifierPersonnalisee({
-    required int id,
-    required String titre,
-    required String corps,
-    required bool vibration,
-    required String son,
-    required int heure,
-    required int minute,
-  }) async {
-    final now = tz.TZDateTime.now(tz.local);
-    var cible =
-        tz.TZDateTime(tz.local, now.year, now.month, now.day, heure, minute);
-    if (!cible.isAfter(now)) {
-      cible = cible.add(const Duration(days: 1));
-    }
-    await _planifierRobuste(
-      id: id,
-      titre: titre,
-      corps: corps,
-      cible: cible,
-      details: _details(vibration: vibration, son: son),
-      payload: 'alarme_custom',
-      repetitionQuotidienne: true,
-    );
-  }
-
-  /// Planifie une alarme du soir (one-shot) à un instant précis.
-  Future<void> planifierOneShot({
-    required int id,
-    required String titre,
-    required String corps,
-    required DateTime instant,
-    required bool vibration,
-    required String son,
-    String payload = 'alarme_soir',
-  }) async {
-    final cible = tz.TZDateTime.from(instant, tz.local);
-    if (!cible.isAfter(tz.TZDateTime.now(tz.local))) return;
-    await _planifierRobuste(
-      id: id,
-      titre: titre,
-      corps: corps,
-      cible: cible,
-      details: _details(vibration: vibration, son: son),
-      payload: payload,
-    );
-  }
-
   /// TEST DE SONNERIE (§8.4) — déclenche IMMÉDIATEMENT une notification
   /// réelle dans le canal du son choisi : l'utilisateur entend exactement
   /// ce que l'alarme produira (même son, même vibration), app ouverte ou
@@ -374,7 +322,17 @@ class NotificationService {
 
   /// Annule toutes les alarmes planifiées (changement de position,
   /// désactivation) — reprogrammées ensuite par PrayerAlarmEngine.
-  Future<void> annulerTout() => _plugin.cancelAll();
+  /// PURGE DOUBLE : les alarmes natives (AlarmManager) ET les alarmes
+  /// planifiées par le PLUGIN dans les anciennes versions de l'app
+  /// (sinon : double sonnerie après mise à jour).
+  Future<void> annulerTout() async {
+    await AlarmeNative.annulerTout();
+    try {
+      await _plugin.cancelAll();
+    } catch (_) {
+      // Les alarmes natives restent les seules armées.
+    }
+  }
 
   /// [son] : mode choisi par l'utilisateur pour CETTE alarme — 'shofar',
   /// 'cloche' ou 'harpe' (ressource native res/raw/<nom>.mp3) ou 'silence'

@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
-import '../../services/wallpaper_service.dart';
 import '../../state/settings_controller.dart';
 import '../../state/horloge_controller.dart';
 import '../widgets/cartes.dart';
@@ -25,26 +24,6 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
   /// (203 États et territoires, hors connexion), un filtre est indispensable.
   final _recherche = TextEditingController();
   String _filtre = '';
-
-  /// État du fond d'écran animé (null = vérification en cours).
-  bool? _wallpaperActif;
-
-  @override
-  void initState() {
-    super.initState();
-    _verifierWallpaper();
-  }
-
-  Future<void> _verifierWallpaper() async {
-    final actif = await WallpaperService.estActif();
-    if (mounted) setState(() => _wallpaperActif = actif);
-  }
-
-  Future<void> _ouvrirSelecteurWallpaper() async {
-    await WallpaperService.ouvrirChoix();
-    // L'utilisateur revient du sélecteur : état réel rechargé.
-    await _verifierWallpaper();
-  }
 
   @override
   void dispose() {
@@ -162,102 +141,122 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
                   ),
                 ),
                 const Divider(height: 24),
-                // Choix manuel du pays/ville (§9.2).
-                Text(
-                  'Choisir le pays et la ville (hors connexion)',
-                  style: const TextStyle(
-                    color: AppColors.ardoise,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12.5,
+                // BLOC DÉPLIABLE — tous les PAYS regroupés dans un seul
+                // bloc REPLIÉ PAR DÉFAUT : la page reste courte et lisible
+                // (demande utilisateur), un appui déroule la recherche et
+                // les ~200 pays intégrés.
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 6),
+                  initiallyExpanded: false,
+                  maintainState: true,
+                  iconColor: AppColors.bleuCiel,
+                  collapsedIconColor: AppColors.grisSecondaire,
+                  title: Text(
+                    'Tous les pays — ${villesParPays.length} pays intégrés',
+                    style: const TextStyle(
+                      color: AppColors.ardoise,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                // RECHERCHE — indispensable avec les ~200 pays intégrés.
-                TextField(
-                  controller: _recherche,
-                  onChanged: (v) => setState(() => _filtre = v),
-                  decoration: InputDecoration(
-                    hintText:
-                        'Rechercher un pays ou une ville (ex. : Bénin, Paris)…',
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search, size: 19),
-                    suffixIcon: _filtre.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.close, size: 16),
-                            onPressed: () {
-                              _recherche.clear();
-                              setState(() => _filtre = '');
-                            },
-                          ),
+                  subtitle: Text(
+                    'Replié par défaut — appuyez pour dérouler la liste '
+                    'des pays et villes.',
+                    style: TextStyle(
+                      color: AppColors.grisSecondaire.withValues(alpha: 0.85),
+                      fontSize: 11,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${villesFiltrees.length} villes · ${villesParPays.length} pays '
-                  '(tous intégrés hors connexion)',
-                  style: TextStyle(
-                    color: AppColors.grisSecondaire.withValues(alpha: 0.85),
-                    fontSize: 11,
-                  ),
-                ),
-                for (final pays in paysTries)
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: EdgeInsets.zero,
-                    dense: true,
-                    iconColor: AppColors.bleuCiel,
-                    collapsedIconColor: AppColors.grisSecondaire,
-                    title: Text(
-                      pays,
-                      style: const TextStyle(
-                        color: AppColors.ardoise,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                  children: [
+                    // RECHERCHE — indispensable avec les ~200 pays intégrés.
+                    TextField(
+                      controller: _recherche,
+                      onChanged: (v) => setState(() => _filtre = v),
+                      decoration: InputDecoration(
+                        hintText:
+                            'Rechercher un pays ou une ville (ex. : Bénin, Paris)…',
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.search, size: 19),
+                        suffixIcon: _filtre.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close, size: 16),
+                                onPressed: () {
+                                  _recherche.clear();
+                                  setState(() => _filtre = '');
+                                },
+                              ),
                       ),
                     ),
-                    children: [
-                      for (final ville in villesParPays[pays]!)
-                        // Material transparent requis : le ListTile est
-                        // posé sur un Container coloré — sans lui, une
-                        // assertion Flutter casse le rendu (zone grise).
-                        Material(
-                          type: MaterialType.transparency,
-                          child: ListTile(
-                            dense: true,
-                            leading: Icon(
-                              settings.position.libelle ==
-                                      '${ville.ville}, ${ville.pays}'
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              size: 18,
-                              color: AppColors.bleuCiel,
-                            ),
-                            title: Text(ville.ville,
-                                style: const TextStyle(fontSize: 13)),
-                            subtitle: Text(
-                              '${ville.latitude.toStringAsFixed(2)}, ${ville.longitude.toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            onTap: () {
-                              ref
-                                  .read(settingsProvider.notifier)
-                                  .choisirVille(ville);
-                              Navigator.of(context).pop();
-                            },
+                    const SizedBox(height: 6),
+                    Text(
+                      '${villesFiltrees.length} villes · ${villesParPays.length} pays '
+                      '(tous intégrés hors connexion)',
+                      style: TextStyle(
+                        color: AppColors.grisSecondaire.withValues(alpha: 0.85),
+                        fontSize: 11,
+                      ),
+                    ),
+                    for (final pays in paysTries)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: EdgeInsets.zero,
+                        dense: true,
+                        iconColor: AppColors.bleuCiel,
+                        collapsedIconColor: AppColors.grisSecondaire,
+                        title: Text(
+                          pays,
+                          style: const TextStyle(
+                            color: AppColors.ardoise,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
                           ),
                         ),
-                    ],
-                  ),
-                if (villesParPays.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: Text(
-                      'Aucun pays ne correspond à cette recherche.',
-                      style: TextStyle(
-                          color: AppColors.grisSecondaire, fontSize: 12),
-                    ),
-                  ),
+                        children: [
+                          for (final ville in villesParPays[pays]!)
+                            // Material transparent requis : le ListTile est
+                            // posé sur un Container coloré — sans lui, une
+                            // assertion Flutter casse le rendu (zone grise).
+                            Material(
+                              type: MaterialType.transparency,
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(
+                                  settings.position.libelle ==
+                                          '${ville.ville}, ${ville.pays}'
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_off,
+                                  size: 18,
+                                  color: AppColors.bleuCiel,
+                                ),
+                                title: Text(ville.ville,
+                                    style: const TextStyle(fontSize: 13)),
+                                subtitle: Text(
+                                  '${ville.latitude.toStringAsFixed(2)}, ${ville.longitude.toStringAsFixed(2)}',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                onTap: () {
+                                  ref
+                                      .read(settingsProvider.notifier)
+                                      .choisirVille(ville);
+                                  Navigator.of(context).pop();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    if (villesParPays.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          'Aucun pays ne correspond à cette recherche.',
+                          style: TextStyle(
+                              color: AppColors.grisSecondaire, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -321,138 +320,49 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
           ),
           const SizedBox(height: 12),
 
-          // ── ÉCRAN DE VERROUILLAGE (§9.5) — fond d'écran animé biblique ──
-          TitreSection('Écran de verrouillage', icone: Icons.lock_clock),
+          // ── AFFICHAGE — mode de trotteuse (le réglage survivant de
+          //    l'ancienne section « écran de verrouillage », supprimée). ──
+          TitreSection('Affichage de l\u2019horloge',
+              icone: Icons.watch_outlined),
           CarteCeleste(
-            enfant: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            enfant: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.orSolaire.withValues(alpha: 0.12),
-                        border: Border.all(
-                            color: AppColors.orSolaire.withValues(alpha: 0.5)),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Trotteuse fluide',
+                        style: TextStyle(
+                          color: AppColors.ardoise,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
                       ),
-                      child: const Icon(Icons.lock_clock,
-                          color: AppColors.orFonce, size: 21),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Horloge sur l\'écran de verrouillage',
-                            style: TextStyle(
-                              color: AppColors.ardoise,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            _wallpaperActif == null
-                                ? 'Vérification…'
-                                : _wallpaperActif!
-                                    ? 'ACTIF — l\'Horloge Céleste est votre '
-                                        'fond d\'écran animé.'
-                                    : 'Inactif — installez l\'horloge en un '
-                                        'appui depuis le sélecteur.',
-                            style: TextStyle(
-                              color: _wallpaperActif == true
-                                  ? AppColors.succes
-                                  : AppColors.grisSecondaire,
-                              fontWeight: _wallpaperActif == true
-                                  ? FontWeight.w800
-                                  : FontWeight.w400,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'Balayage continu (~30 images/s), plus raffiné. '
+                        'Désactivée : tic-tac par seconde — économie '
+                        'de batterie maximale.',
+                        style: TextStyle(
+                          color: AppColors.grisSecondaire,
+                          fontSize: 11.5,
+                          height: 1.35,
+                        ),
                       ),
-                    ),
-                    FilledButton.icon(
-                      icon: Icon(
-                        _wallpaperActif == true
-                            ? Icons.refresh
-                            : Icons.wallpaper,
-                        size: 16,
-                      ),
-                      label: Text(
-                        _wallpaperActif == true ? 'Gérer' : 'Activer',
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.bleuCiel,
-                        foregroundColor: AppColors.blanc,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                      ),
-                      onPressed: _ouvrirSelecteurWallpaper,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Le cadran biblique 24 h s\'affiche sur votre écran de '
-                  'verrouillage — avec l\'heure biblique en cours, l\'arc du '
-                  'cycle écoulé depuis le coucher du soleil RÉEL et votre '
-                  'prochaine alarme. Android 13+ : choisissez « Écran de '
-                  'verrouillage » dans le sélecteur pour que votre écran '
-                  'd\'accueil reste inchangé. La désactivation se fait depuis '
-                  'le même sélecteur (choisir un autre fond d\'écran).',
-                  style: TextStyle(
-                    color: AppColors.grisSecondaire.withValues(alpha: 0.9),
-                    fontSize: 11.5,
-                    height: 1.4,
+                    ],
                   ),
                 ),
-                const Divider(height: 24),
-                // Choix du MODE DE TROTTEUSE (les deux propositions).
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Trotteuse fluide',
-                            style: TextStyle(
-                              color: AppColors.ardoise,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Text(
-                            'Balayage continu (~30 images/s), plus raffiné. '
-                            'Désactivée : tic-tac par seconde — économie '
-                            'de batterie maximale.',
-                            style: TextStyle(
-                              color: AppColors.grisSecondaire,
-                              fontSize: 11.5,
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Switch(
-                      value: settings.trotteuseFluide,
-                      activeColor: AppColors.orSolaire,
-                      activeTrackColor:
-                          AppColors.orSolaire.withValues(alpha: 0.55),
-                      inactiveThumbColor: AppColors.blanc,
-                      inactiveTrackColor: AppColors.grisSecondaire,
-                      onChanged: (v) => ref
-                          .read(settingsProvider.notifier)
-                          .basculerTrotteuseFluide(v),
-                    ),
-                  ],
+                const SizedBox(width: 10),
+                Switch(
+                  value: settings.trotteuseFluide,
+                  activeColor: AppColors.orSolaire,
+                  activeTrackColor:
+                      AppColors.orSolaire.withValues(alpha: 0.55),
+                  inactiveThumbColor: AppColors.blanc,
+                  inactiveTrackColor: AppColors.grisSecondaire,
+                  onChanged: (v) => ref
+                      .read(settingsProvider.notifier)
+                      .basculerTrotteuseFluide(v),
                 ),
               ],
             ),
