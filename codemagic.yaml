@@ -109,23 +109,23 @@ workflows:
       - build/**/outputs/**/*.apk
       - build/**/outputs/**/mapping.txt
       - build/**/outputs/**/output-metadata.json
-    publishing:
-      # Notifications email — décommentez et renseignez une adresse réelle
-      # (ou une variable d'environnement Codemagic contenant une adresse)
-      # pour recevoir le statut des builds. Laissez commenté tant que la
-      # variable n'est pas définie, sinon Codemagic rejette « null ».
-      # email:
-      #   recipients:
-      #     - votre.adresse@example.com
-      #   notify:
-      #     success: true
-      #     failure: true
-      google_play:
-        # JSON du compte de service Google Play Console (variable de type
-        # « file » dans Codemagic). Si absent, l'AAB reste disponible en
-        # artifact téléchargeable — l'upload est juste sauté.
-        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-        track: internal
-        # Promotion automatique internal → alpha après validation (facultatif) :
-        # release_promotion:
-        #   track: alpha
+    # ── PUBLICATION (désactivée tant que les credentials ne sont pas
+    #    configurés dans Codemagic UI). L'AAB est quand même produit et
+    #    téléchargeable en artifact (section « artifacts » ci-dessus) ;
+    #    uploadez-le manuellement sur Play Console pour les premiers
+    #    builds. Décommentez le bloc publishing ci-dessous une fois :
+    #      • EMAIL_PUBLICATION ou une adresse réelle renseignée ;
+    #      • GCLOUD_SERVICE_ACCOUNT_CREDENTIALS créé (variable de type
+    #        « file » dans Codemagic → JSON du compte de service Play
+    #        Console). Sans JSON valide, Codemagic échoue avec
+    #        « Expecting value: line 1 column 1 (char 0) ».
+    # publishing:
+    #   email:
+    #     recipients:
+    #       - votre.adresse@example.com
+    #     notify:
+    #       success: true
+    #       failure: true
+    #   google_play:
+    #     credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+    #     track: internal
