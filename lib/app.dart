@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/app_config.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'services/sonnerie_liaison.dart';
 import 'state/settings_controller.dart';
 import 'ui/screens/accueil_screen.dart';
 import 'ui/screens/alarmes_screen.dart';
@@ -39,6 +40,9 @@ class HorlogeCelesteApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       locale: const Locale('fr'),
+      // Clé du navigateur racine : la route de SONNERIE plein écran
+      // s'ouvre au-dessus de tout, même depuis main() sans contexte.
+      navigatorKey: SonnerieLiaison.instance.navigatorKey,
       // Délégations de localisation OBLIGATOIRES : sans elles,
       // MaterialLocalizations.of(context) est null en français — la
       // NavigationBar (onglets !), les ExpansionTile de Paramètres et les

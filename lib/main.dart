@@ -16,6 +16,7 @@ import 'services/location_service.dart';
 import 'services/notification_service.dart';
 import 'services/prayer_alarm_engine.dart';
 import 'services/settings_store.dart';
+import 'services/sonnerie_liaison.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,5 +55,19 @@ Future<void> main() async {
         .enregistrerNotificationRecue(titre ?? payload, corps ?? '');
   };
 
+  // ÉCRAN DE SONNERIE PLEIN ÉCRAN (demande utilisateur) : dès qu'une
+  // alarme native retentit, la notification plein écran lance l'app avec
+  // l'identité de l'alarme — la liaison affiche l'écran dessiné pour CE
+  // type (matin → lever du jour, soir → nuit, méditation → Écritures,
+  // autres → cadran générique), au-dessus de toute navigation.
+  SonnerieLiaison.instance.attacher();
+
   runApp(const ProviderScope(child: HorlogeCelesteApp()));
+
+  // LANCEMENT À FROID (téléphone verrouillé, écran éteint) : l'alarme
+  // portée par l'intent de démarrage est extraite après le premier rendu
+  // — la route de sonnerie s'ouvre au-dessus du splash si nécessaire.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    SonnerieLiaison.instance.verifierAlarmeLancee();
+  });
 }

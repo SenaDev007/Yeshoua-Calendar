@@ -25,20 +25,20 @@ void main() {
 
   // La police de test « Ahem » dessine chaque glyphe comme un carré plein :
   // tous les textes sont ~3× plus larges qu'en Roboto réelle et provoquent
-  // des faux overflows RenderFlex. On les tolère ici — les vrais overflows
-  // sont couverts par les écrans réels et les corrections Flexible.
-  setUp(() {
+  // des faux overflows RenderFlex. Le filtre est installé DANS le corps de
+  // chaque test (pomperApplication) — depuis Flutter 3.35, le binding de
+  // test écrase FlutterError.onError APRÈS le setUp : un filtre posé dans
+  // setUp n'est jamais consulté, les overflows tolérés re-faillissaient.
+  Future<void> pomperApplication(WidgetTester tester) async {
+    final capteurBinding = FlutterError.onError;
     FlutterError.onError = (details) {
-      final texte = details.exception.toString();
-      if (texte.contains('RenderFlex overflowed') ||
-          texte.contains('A RenderFlex overflowed')) {
+      if (details.exception.toString().contains('RenderFlex overflowed')) {
         return;
       }
-      FlutterError.presentError(details);
+      // Tout le reste : remis au capteur du binding (l'erreur reste
+      // collectée — un vrai bug continue de faire échouer le test).
+      capteurBinding?.call(details);
     };
-  });
-
-  Future<void> pomperApplication(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await SettingsStore.instance.initialiser();
     tester.view.physicalSize = const Size(412, 892);
@@ -50,6 +50,11 @@ void main() {
     );
     // Battements initiaux : état de l'horloge, assets, animations d'entrée.
     await tester.pump(const Duration(milliseconds: 400));
+    // Le loader animé (médaillon 2,5 s + tic-tac) navigue vers /accueil
+    // après 3,3 s : faire avancer l'horloge de test AU-DELÀ, sinon la
+    // coquille n'est jamais rendue (les 6 tests échouaient depuis
+    // l'ajout du splash animé — tests racine non relancés alors).
+    await tester.pump(const Duration(milliseconds: 3500));
     await tester.pump(const Duration(milliseconds: 400));
   }
 
@@ -139,7 +144,7 @@ void main() {
   });
 
   testWidgets(
-      'L\u2019écran Alarmes affiche les deux RHEMA réglables'
+      'L\u2019écran Alarmes affiche les quatre alarmes spirituelles'
       ' (+ alarmes personnalisées)', (tester) async {
     await pomperApplication(tester);
 
@@ -148,14 +153,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Les deux alarmes spirituelles sont visibles et réglables — la carte
-    // « Préparation du soir » a été SUPPRIMÉE (demande utilisateur).
+    // Les alarmes spirituelles sont visibles et réglables — la carte
+    // « Préparation du soir » a été SUPPRIMÉE (demande utilisateur), les
+    // cartes de l'après-midi (Mincha) et de la MÉDITATION des Écritures
+    // sont ajoutées (demande utilisateur v1.0.12).
     expect(find.text('RHEMA du matin'), findsWidgets);
     expect(find.text('Préparation du soir'), findsNothing);
-    // La liste est paresseuse : on fait défiler jusqu'à la deuxième carte.
-    await tester.drag(find.text('RHEMA du matin'), const Offset(0, -600));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+
+    // Liste paresseuse : défilement ancré sur la ListView jusqu'à chaque
+    // carte (les cartes lointaines ne sont pas encore construites).
+    for (var i = 0;
+        i < 8 &&
+            find.text('Prière de l\u2019après-midi').evaluate().isEmpty;
+        i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(find.text('Prière de l\u2019après-midi'), findsWidgets);
+
+    for (var i = 0;
+        i < 8 && find.text('RHEMA du soir').evaluate().isEmpty;
+        i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
     expect(find.text('RHEMA du soir'), findsWidgets);
   });
 
@@ -168,11 +189,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Choisir le pays et la ville (hors connexion)'),
-        findsOneWidget);
+    // Le sélecteur a été regroupé dans UN bloc dépliable replié par défaut
+    // (demande utilisateur — la page reste courte et lisible).
+    expect(find.textContaining('Tous les pays'), findsOneWidget);
     // Les tuiles dépliables par pays sont rendues — elles crashaient
     // autrement (zone grise).
     expect(find.byType(ExpansionTile), findsWidgets);
+
+    // Déplier « Tous les pays » : la recherche et les ~200 pays apparaissent.
+    await tester.tap(find.textContaining('Tous les pays'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Bénin'), findsOneWidget);
 
     // Déplier « Bénin » : les villes intégrées apparaissent.

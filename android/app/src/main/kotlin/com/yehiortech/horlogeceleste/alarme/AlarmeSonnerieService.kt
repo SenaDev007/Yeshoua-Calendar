@@ -51,6 +51,7 @@ class AlarmeSonnerieService : Service() {
         val corps = intention?.getStringExtra(AlarmeScheduler.EXTRA_CORPS) ?: ""
         val son = intention?.getStringExtra(AlarmeScheduler.EXTRA_SON)
             ?: "shofar"
+        val id = intention?.getIntExtra(AlarmeScheduler.EXTRA_ID, 0) ?: 0
 
         // ── Notification plein écran (s'affiche sur l'écran verrouillé) ──
         val gestionnaire = getSystemService(
@@ -66,10 +67,28 @@ class AlarmeSonnerieService : Service() {
             canal.setSound(null, null) // le son est joué par le service
             gestionnaire.createNotificationChannel(canal)
         }
+        // L'ouverture transporte l'IDENTITÉ de l'alarme (id, titre, corps,
+        // son, horodatage) : Flutter affiche l'écran de sonnerie dessiné
+        // pour CE type — RHEMA du matin → lever du jour, après-midi →
+        // zénith, méditation → Écritures, soir → nuit, autres → cadran
+        // générique. L'horodatage distingue un déclenchement FRAIS d'un
+        // reste d'intent ancien (app rouverte bien après la sonnerie).
+        val lancement =
+            packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                putExtra(AlarmeScheduler.EXTRA_ID, id)
+                putExtra(AlarmeScheduler.EXTRA_TITRE, titre)
+                putExtra(AlarmeScheduler.EXTRA_CORPS, corps)
+                putExtra(AlarmeScheduler.EXTRA_SON, son)
+                putExtra(AlarmeScheduler.EXTRA_MODE,
+                    AlarmeScheduler.MODE_ALARME)
+                putExtra(EXTRA_HORODATAGE, System.currentTimeMillis())
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         val ouverture = PendingIntent.getActivity(
             this,
             0,
-            packageManager.getLaunchIntentForPackage(packageName),
+            lancement,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val stop = PendingIntent.getService(
@@ -175,6 +194,7 @@ class AlarmeSonnerieService : Service() {
     companion object {
         const val CANAL_SONNERIE = "sonnerie_plein_ecran"
         const val ACTION_ARRETER = "com.yehiortech.horlogeceleste.ARRETER_SONNERIE"
+        const val EXTRA_HORODATAGE = "horodatage_ms"
         const val ID_NOTIFICATION = 4242
         const val DUREE_MAX_MS = 5 * 60_000L
     }

@@ -6,7 +6,7 @@ description: >-
   la nuit, douze heures saisonnières, alarmes spirituelles RHEMA.
   Calculs astronomiques 100 % embarqués — fonctionne hors connexion.
 publish_to: 'none'
-version: 1.0.12+13
+version: 1.0.13+14
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -70,6 +70,11 @@ flutter:
     - assets/images/periode-nuit.gif
     - assets/images/priere-apresmidi.gif
     - assets/images/meditation.gif
+    - assets/images/sonnerie-matin.gif
+    - assets/images/sonnerie-apresmidi.gif
+    - assets/images/sonnerie-meditation.gif
+    - assets/images/sonnerie-soir.gif
+    - assets/images/sonnerie-generique.gif
     - assets/images/cadran-biblique-fond.png
     - assets/images/fetes/
     - assets/sounds/shofar.mp3

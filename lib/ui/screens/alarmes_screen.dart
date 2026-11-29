@@ -90,50 +90,6 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
                   height: 1.4,
                 ),
               ),
-              const SizedBox(height: 10),
-              // ── Tests immédiats : la chaîne de sonnerie complète ──
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.volume_up_outlined, size: 17),
-                      label: const Text('Tester la sonnerie',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.bleuCielFonce,
-                        side: BorderSide(
-                            color: AppColors.bleuCiel.withValues(alpha: 0.5)),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                      ),
-                      onPressed: () async {
-                        await NotificationService.instance
-                            .testerSonnerie(son: 'shofar', vibration: true);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text(
-                                  'Notification de test envoyée — le shofar '
-                                  'retentit comme à l\u2019heure de l\u2019alarme.')),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.vibration, size: 17),
-                      label: const Text('Tester la vibration',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.bleuCielFonce,
-                        side: BorderSide(
-                            color: AppColors.bleuCiel.withValues(alpha: 0.5)),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                      ),
-                      onPressed: () => ApercuiSonore.instance.vibrer(),
-                    ),
-                  ),
-                ],
-              ),
               // ── Bandeau : alarmes exactes non autorisées (Android 12+) ──
               if (!_exactAutorisees) ...[
                 const SizedBox(height: 10),
