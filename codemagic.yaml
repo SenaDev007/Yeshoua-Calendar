@@ -104,6 +104,13 @@ workflows:
       - name: Build AAB release (Play Store)
         script: |
           flutter build appbundle --release --target-platform android-arm,android-arm64,android-x64
+      # ── Build APK release (installation directe, hors Play Store) ──
+      # L'AAB est le format Play Store ; l'APK permet l'installation
+      # directe (test, partage hors store). Les deux sont produits à
+      # chaque build et récupérables dans les artifacts.
+      - name: Build APK release (installation directe)
+        script: |
+          flutter build apk --release --target-platform android-arm64,android-arm,android-x64
     artifacts:
       - build/**/outputs/**/*.aab
       - build/**/outputs/**/*.apk
