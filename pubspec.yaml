@@ -6,14 +6,12 @@ description: >-
   la nuit, douze heures saisonnières, alarmes spirituelles RHEMA.
   Calculs astronomiques 100 % embarqués — fonctionne hors connexion.
 publish_to: 'none'
-# Version bumpée (1.0.20+21 → 1.0.21+22) : le versionCode (+22) doit être
-# strictement supérieur au dernier versionCode uploadé sur Play Store.
-# Le versionCode 21 a déjà été déployé (depuis un commit antérieur aux
-# dernières fonctionnalités — rendez-vous dynamiques, son choisissable,
-# page Fêtes & saisons) : Play Store refuse tout nouvel upload avec le
-# même versionCode. Le +22 force Google Play à accepter l'AAB contenant
-# l'intégralité du code à jour (HEAD 8b2b756).
-version: 1.0.21+22
+# Version bumpée (1.0.21+22 → 1.0.22+23) : Play Store a déjà consommé le
+# versionCode 22. Le +23 force l'acceptation du nouvel AAB contenant
+# l'horloge analogique fonctionnelle sur l'écran de sonnerie (à la place
+# de l'icône Lucide superposée), l'icône Lucide réduite et remontée près
+# du badge, et le texte+flèche (non-bouton) pour arrêter.
+version: 1.0.22+23
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

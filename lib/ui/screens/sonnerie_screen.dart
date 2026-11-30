@@ -5,18 +5,22 @@
 ///   • FOND GIF du type d'alarme, au format mobile (9:19) :
 ///       matin → lever du soleil, après-midi → zénith, méditation →
 ///       Écritures, soir → nuit, autres → cadran générique doré ;
-///   • ICÔNE LUCIDE « alarm-clock » ANIMÉE (demande utilisateur v1.0.15 :
-///       l'ancienne horloge peinte n'était pas professionnelle) — pendule
-///       de sonnerie + ondes concentriques, pulsés au rythme de l'alarme ;
+///   • HORLOGE ANALOGIQUE FONCTIONNELLE au centre (demande utilisateur
+///       v1.0.22) : la MÊME horloge que sur la page Horloge — cadran 24 h,
+///       aiguilles à l'heure civile réelle, arc du cycle biblique, médaillon
+///       Aleph Tav — réduite à 220 px pour l'écran de sonnerie ;
+///   • PETITE ICÔNE LUCIDE « alarm-clock » près du badge (réduite, pulsante)
+///       — ne chevauche PAS l'horloge analogique (demande utilisateur) ;
 ///   • TOUTES les informations : badge « alarme en cours », type,
 ///       titre, message, date ;
 ///   • RÉPÉTITION +5 minutes (demande utilisateur v1.0.18) : reprogramme
 ///       LA MÊME alarme 5 minutes plus tard via la chaîne native
 ///       setAlarmClock (plein écran + flux ALARM + vibration) ;
-///   • GLISSER VERS LE HAUT POUR ARRÊTER (demande utilisateur v1.0.18,
-///       à la place du bouton d'arrêt) : poignée avec flèche indicative
-///       animée — relâchée au-delà du seuil, elle coupe la sonnerie
-///       native (flux ALARM + vibration) via SonnerieLiaison.
+///   • GLISSER VERS LE HAUT POUR ARRÊTER (demande utilisateur v1.0.22 :
+///       « pas un bouton, juste un texte stylé avec une flèche vers le
+///       haut ») — texte doré + flèche animée, sans conteneur-bouton ;
+///       relâchée au-delà du seuil, elle coupe la sonnerie native via
+///       SonnerieLiaison.
 ///
 /// Le son et la vibration restent portés par le service natif
 /// (AlarmeSonnerieService) — l'écran ne double jamais la sonnerie.
@@ -34,6 +38,8 @@ import '../../data/models/formatters.dart';
 import '../../services/alarme_native.dart';
 import '../../services/sonnerie_liaison.dart';
 import '../../state/horloge_controller.dart';
+import '../../state/settings_controller.dart';
+import '../widgets/horloge_analogique.dart';
 
 class SonnerieScreen extends ConsumerStatefulWidget {
   const SonnerieScreen({super.key, required this.alarme});
@@ -131,9 +137,24 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
     //    — donc elle aussi bascule au coucher (défaut v1.0.15 : avant on
     //    affichait DateTime.now(), figé jusqu'à minuit civil).
     final etat = ref.watch(horlogeProvider);
+    final settings = ref.watch(settingsProvider);
     final maintenant = etat.maintenant;
     final jour = etat.jourBiblique;
     final (gif, libelle, icone) = _habillage;
+
+    // ── Même logique que l'écran Horloge : période (nuit/jour) + dernier
+    //    coucher réel (origine du cadran biblique 24 h de l'horloge).
+    final periode = etat.periode;
+    final enNuit = periode is NuitEnCours;
+    DateTime? dernierCoucher;
+    if (etat.solarJour?.calculable ?? false) {
+      final coucherJour = etat.solarJour!.coucher;
+      if (coucherJour != null && !etat.maintenant.isBefore(coucherJour)) {
+        dernierCoucher = coucherJour;
+      } else {
+        dernierCoucher = etat.solarPrecedent?.coucher;
+      }
+    }
     return PopScope(
       // Retour système = arrêter la sonnerie (jamais la laisser sonner
       // sans écran ouvert devant).
@@ -169,12 +190,30 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
             SafeArea(
               child: Column(
                 children: [
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   // ── Badge pulsant « alarme en cours » ──
                   _badge(),
+                  const SizedBox(height: 10),
+                  // ── Petite icône Lucide alarm-clock (pulsante) près du
+                  //    badge — réduite pour ne PAS chevaucher l'horloge
+                  //    analogique fonctionnelle au centre (demande
+                  //    utilisateur v1.0.22). ──
+                  _IconeLucideCompacte(pulsation: _pulsation),
                   const Spacer(),
-                  // ── Icône Lucide alarm-clock animée ──
-                  _IconeAlarmeLucide(pulsation: _pulsation),
+                  // ── HORLOGE ANALOGIQUE FONCTIONNELLE — la MÊME que sur
+                  //    la page Horloge (demande utilisateur v1.0.22) :
+                  //    cadran 24 h, aiguilles à l'heure civile réelle,
+                  //    arc du cycle biblique depuis le dernier coucher,
+                  //    médaillon Aleph Tav. Réduite à 220 px. ──
+                  SizedBox(
+                    width: 220,
+                    height: 220,
+                    child: HorlogeAnalogique(
+                      nuit: enNuit,
+                      dernierCoucher: dernierCoucher,
+                      trotteuseFluide: settings.trotteuseFluide,
+                    ),
+                  ),
                   const Spacer(),
                   // ── Type d'alarme ──
                   Container(
@@ -367,8 +406,8 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  // ── GLISSER VERS LE HAUT POUR ARRÊTER — à la place du
-                  //    bouton d'arrêt (demande utilisateur v1.0.18) ──
+                  // ── GLISSER VERS LE HAUT POUR ARRÊTER — texte stylé +
+                  //    flèche (PAS un bouton — demande utilisateur v1.0.22) ──
                   _GlissiereArret(pulsation: _pulsation, onArreter: _arreter),
                   const SizedBox(height: 20),
                 ],
@@ -433,102 +472,67 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
 /// rendu, sans dépendance externe.
 const IconData iconeAlarmeLucide = IconData(0xf106, fontFamily: 'Lucide');
 
-/// ICÔNE LUCIDE ANIMÉE de l'écran de sonnerie (demande utilisateur
-/// v1.0.15 : « utilise une icône professionnelle lucide et animée ») —
-/// l'icône OFFICIELLE « alarm-clock » (lucide.dev) effectue un pendule de
-/// sonnerie, sur fond d'ondes concentriques et de halo doré pulsant,
-/// tous synchronisés sur la pulsation commune (1,2 s aller-retour).
-class _IconeAlarmeLucide extends StatelessWidget {
-  const _IconeAlarmeLucide({required this.pulsation});
+/// PETITE ICÔNE LUCIDE « alarm-clock » pulsante — réduite (44 px) et
+/// placée près du badge « alarme en cours » (demande utilisateur v1.0.22 :
+/// « réduis la taille de l'icône lucide et pousse-la en haut au niveau du
+/// badge afin que ça ne soit pas superposé » à l'horloge analogique).
+/// Léger pendule (±3°) + halo doré doux au rythme de la sonnerie.
+class _IconeLucideCompacte extends StatelessWidget {
+  const _IconeLucideCompacte({required this.pulsation});
 
-  /// 0→1→0 (1,2 s) : pilote le pendule, les ondes et le halo.
+  /// 0→1→0 (1,2 s) : pilote le halo et le pendule.
   final Animation<double> pulsation;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, contraintes) {
-        final taille = (contraintes.maxWidth * 0.44).clamp(150.0, 200.0);
-        return AnimatedBuilder(
-          animation: pulsation,
-          builder: (context, _) {
-            final p = pulsation.value;
-            // Pendule de sonnerie SINUSOÏDAL : un aller-retour complet par
-            // pulsation (cadence de cloche), amplitude ±6°.
-            final angle = 0.105 * math.sin(p * 2 * math.pi);
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                // Ondes concentriques qui s'éloignent (la sonnerie résonne).
-                Container(
-                  width: taille * (1.18 + 0.30 * p),
-                  height: taille * (1.18 + 0.30 * p),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      width: 2,
-                      color: AppColors.orSolaire
-                          .withValues(alpha: 0.30 - 0.22 * p),
-                    ),
-                  ),
-                ),
-                Container(
-                  width: taille * (1.42 + 0.42 * p),
-                  height: taille * (1.42 + 0.42 * p),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      width: 1.5,
-                      color: AppColors.orSolaire
-                          .withValues(alpha: 0.16 - 0.13 * p),
-                    ),
-                  ),
-                ),
-                // Halo doré doux derrière l'icône.
-                Container(
-                  width: taille,
-                  height: taille,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.orSolaire
-                            .withValues(alpha: 0.16 + 0.20 * p),
-                        blurRadius: 46,
-                        spreadRadius: 8,
-                      ),
-                    ],
-                  ),
-                ),
-                // Icône Lucide OFFICIELLE « alarm-clock », pendule animée.
-                Transform.rotate(
-                  angle: angle,
-                  child: Icon(
-                    iconeAlarmeLucide,
-                    size: taille * 0.92,
-                    color: AppColors.orSolaire,
-                  ),
-                ),
-              ],
-            );
-          },
+    return AnimatedBuilder(
+      animation: pulsation,
+      builder: (context, _) {
+        final p = pulsation.value;
+        return Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.orSolaire.withValues(alpha: 0.10 + 0.08 * p),
+            border: Border.all(
+              color: AppColors.orSolaire
+                  .withValues(alpha: 0.35 + 0.20 * p),
+              width: 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.orSolaire
+                    .withValues(alpha: 0.12 + 0.15 * p),
+                blurRadius: 14,
+                spreadRadius: 2,
+              ),
+            ],
+          ),
+          child: Transform.rotate(
+            // Léger pendule (±3°) au rythme de la sonnerie.
+            angle: 0.052 * math.sin(p * 2 * math.pi),
+            child: const Icon(
+              iconeAlarmeLucide,
+              size: 24,
+              color: AppColors.orSolaire,
+            ),
+          ),
         );
       },
     );
   }
 }
 
-/// ⭐ GLISSER VERS LE HAUT POUR ARRÊTER — demande utilisateur v1.0.18 :
-/// « au lieu d'un bouton, nous allons faire glisser vers le haut. Il y
-/// aura une flèche indicative vers le haut et lorsque l'utilisateur
-/// glisse vers le haut, ça va arrêter l'alarme ».
-///
-/// Poignée pleine largeur : la double flèche « flotte » vers le haut au
-/// rythme de la pulsation de la sonnerie (indication du geste), la
-/// poignée suit le doigt, et dès que le seuil de glissement est franchi
-/// elle passe au VERT — relâcher alors arrête la sonnerie native et
-/// referme l'écran. Relâcher avant le seuil la fait revenir doucement en
-/// place.
+/// ⭐ GLISSER VERS LE HAUT POUR ARRÊTER — demande utilisateur v1.0.22 :
+/// « pas un bouton, juste un texte bien stylé avec la flèche qui va vers
+/// le haut ». Le geste de glissement reste (meilleure UX qu'un simple
+/// tap pour arrêter une alarme), mais visuellement c'est uniquement du
+/// texte doré + une flèche animée — AUCUN conteneur-bouton, AUCUNE
+/// bordure, AUCUN fond rempli. La flèche « flotte » vers le haut au
+/// rythme de la pulsation de la sonnerie, le texte suit le doigt, et dès
+/// que le seuil est franchi l'ensemble passe au VERT — relâcher alors
+/// arrête la sonnerie native. Relâcher avant le seuil : retour doux.
 class _GlissiereArret extends StatefulWidget {
   const _GlissiereArret({required this.pulsation, required this.onArreter});
 
@@ -543,13 +547,13 @@ class _GlissiereArret extends StatefulWidget {
 }
 
 class _GlissiereArretState extends State<_GlissiereArret> {
-  /// Hauteur de la poignée (px) — base du déplacement relatif animé.
-  static const double _hauteur = 62;
+  /// Base du déplacement relatif animé (hauteur visuelle du texte+flèche).
+  static const double _hauteur = 56;
 
   /// Seuil de glissement (px vers le haut) : au-delà, relâcher arrête.
   static const double _seuil = 84;
 
-  /// Déplacement maximal (px) — la poignée ne s'envole pas hors écran.
+  /// Déplacement maximal (px) — le texte ne s'envole pas hors écran.
   static const double _maxDeplacement = 150;
 
   double _decalage = 0;
@@ -602,60 +606,44 @@ class _GlissiereArretState extends State<_GlissiereArret> {
         child: AnimatedOpacity(
           duration:
               _enGlissement ? Duration.zero : const Duration(milliseconds: 240),
-          opacity: _arretDemande ? 0.45 : 1.0,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 34),
-            width: double.infinity,
-            height: _hauteur,
-            decoration: BoxDecoration(
-              // La poignée passe au VERT dès que le seuil est franchi :
-              // l'utilisateur sait qu'il peut relâcher pour arrêter.
-              color: _pret
-                  ? AppColors.succes.withValues(alpha: 0.9)
-                  : AppColors.orFonce.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: _pret
-                    ? AppColors.succes
-                    : AppColors.orSolaire.withValues(alpha: 0.6),
-                width: _pret ? 2 : 1.2,
-              ),
-            ),
-            child: AnimatedBuilder(
-              animation: widget.pulsation,
-              builder: (context, enfant) {
-                final p = widget.pulsation.value; // 0→1→0
-                return Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // FLÈCHE INDICATIVE vers le haut : double chevron qui
-                    // flotte au rythme de la sonnerie.
-                    Transform.translate(
-                      offset: Offset(0, -5 * (1 - p)),
-                      child: const Icon(
-                        Icons.keyboard_double_arrow_up_rounded,
-                        color: Colors.white,
-                        size: 28,
-                      ),
+          opacity: _arretDemande ? 0.3 : 1.0,
+          child: AnimatedBuilder(
+            animation: widget.pulsation,
+            builder: (context, _) {
+              final p = widget.pulsation.value; // 0→1→0
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // FLÈCHE vers le haut : flotte au rythme de la sonnerie,
+                  // passe au VERT dès que le seuil est franchi.
+                  Transform.translate(
+                    offset: Offset(0, -6 * (1 - p)),
+                    child: Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      color: _pret
+                          ? AppColors.succes
+                          : AppColors.orSolaire
+                              .withValues(alpha: 0.85),
+                      size: 32,
                     ),
-                    const SizedBox(width: 10),
-                    const Flexible(
-                      child: Text(
-                        'Glisser vers le haut pour arrêter',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  // TEXTE stylé — PAS un bouton (demande utilisateur
+                  // v1.0.22) : juste du texte doré, centré.
+                  Text(
+                    'Glisser vers le haut pour arrêter',
+                    style: TextStyle(
+                      color: _pret
+                          ? AppColors.succes
+                          : Colors.white.withValues(alpha: 0.72),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
                     ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
