@@ -40,8 +40,9 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
     try {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
-        setState(() => _version =
-            'Version ${info.version} (build ${info.buildNumber})');
+        // DEMANDE UTILISATEUR v1.0.19 : plus de numéro de build entre
+        // parenthèses — la version seule suffit.
+        setState(() => _version = 'Version ${info.version}');
       }
     } catch (_) {
       // Plateforme sans informations de version : la ligne reste masquée.

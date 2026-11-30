@@ -213,56 +213,6 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
           _cartePersonnalisee(context, ref, p),
           const SizedBox(height: 10),
         ],
-
-        TitreSection(
-          'Historique des dernières notifications',
-          icone: Icons.history,
-        ),
-        if (etat.historique.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Text(
-              'Aucune notification enregistrée pour l\u2019instant.',
-              style: TextStyle(
-                color: AppColors.grisSecondaire.withValues(alpha: 0.85),
-                fontSize: 12.5,
-              ),
-            ),
-          ),
-        for (final h in etat.historique.take(10))
-          CarteCeleste(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            enfant: Row(
-              children: [
-                const Icon(Icons.alarm_on_rounded,
-                    size: 17, color: AppColors.bleuCiel),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        h['titre'] ?? '',
-                        style: const TextStyle(
-                          color: AppColors.ardoise,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        '${h['instant'] != null ? _formatInstant(h['instant'] as String) : ''} — ${h['corps'] ?? ''}',
-                        style: TextStyle(
-                          color:
-                              AppColors.grisSecondaire.withValues(alpha: 0.9),
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
@@ -646,19 +596,48 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
                 ),
               ),
               const Spacer(),
-              // Aperçu sonore direct.
-              IconButton(
-                tooltip: 'Écouter ce son',
-                icon: const Icon(Icons.volume_up_outlined,
-                    color: couleur, size: 19),
-                onPressed: () => alarme.prefs.son == 'silence'
-                    ? ApercuiSonore.instance.vibrer()
-                    : ApercuiSonore.instance.jouer(alarme.prefs.son),
-              ),
+              // SON CHOISISSABLE (demande utilisateur v1.0.19) : le son de
+              // l'alarme personnalisée n'est plus figé — le MÊME menu de
+              // choix que les autres cartes : Shofar / Cloche / Harpe /
+              // Silence (vibration seule). Choisir un mode l'ENTEND aussitôt
+              // (ou le SENT si silence), puis l'enregistre et replanifie
+              // l'alarme native avec le nouveau son.
               Text(
                 _nomSon(alarme.prefs.son),
                 style: const TextStyle(
                     color: AppColors.grisSecondaire, fontSize: 11.5),
+              ),
+              const SizedBox(width: 4),
+              PopupMenuButton<String>(
+                tooltip:
+                    'Son de l\u2019alarme — choisissez pour l\u2019entendre',
+                icon: Icon(
+                  Icons.music_note_outlined,
+                  color: alarme.prefs.son != 'silence'
+                      ? couleur
+                      : AppColors.grisSecondaire,
+                  size: 20,
+                ),
+                onSelected: (son) async {
+                  // APERÇU immédiat : entendre (ou sentir) avant de valider.
+                  if (son == 'silence') {
+                    await ApercuiSonore.instance.stopper();
+                    await ApercuiSonore.instance.vibrer();
+                  } else {
+                    await ApercuiSonore.instance.jouer(son);
+                  }
+                  await ref
+                      .read(alarmsProvider.notifier)
+                      .changerSonPersonnalisee(alarme.id, son);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'shofar', child: Text('Shofar')),
+                  PopupMenuItem(value: 'cloche', child: Text('Cloche')),
+                  PopupMenuItem(value: 'harpe', child: Text('Harpe')),
+                  PopupMenuItem(
+                      value: 'silence',
+                      child: Text('Silence (vibration seule)')),
+                ],
               ),
               const SizedBox(width: 6),
               IconButton(
@@ -915,12 +894,8 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
 
   // (La ligne « Avant le coucher » de l'ancienne Préparation du soir a été
   // retirée avec la carte — demande utilisateur v1.0.7.)
-
-  String _formatInstant(String iso) {
-    final d = DateTime.tryParse(iso);
-    if (d == null) return '';
-    return '${_2(d.day)}/${_2(d.month)} à ${heureCivilFormat(d)}';
-  }
+  // (La section « Historique des dernières notifications » a été retirée —
+  // demande utilisateur v1.0.19 : « on n'en a pas besoin ».)
 
   String _2(int n) => n.toString().padLeft(2, '0');
 }

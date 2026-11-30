@@ -12,7 +12,7 @@ publish_to: 'none'
 # that has already been uploaded »). Le versionName 1.0.17 reflète la
 # livraison : date biblique dynamique sur l'écran de sonnerie + CI/CD
 # Codemagic.
-version: 1.0.18+19
+version: 1.0.19+20
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

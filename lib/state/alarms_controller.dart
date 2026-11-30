@@ -376,6 +376,26 @@ class AlarmsController extends Notifier<AlarmsState> {
     await _replanifierArrierePlan(forcer: true);
   }
 
+  /// Change le SON d'une alarme personnalisée (demande utilisateur
+  /// v1.0.19 : « tu as juste figé la sonnerie… il faut qu'on puisse
+  /// choisir comme tu as fait pour les autres cartes ») — choix parmi
+  /// Shofar / Cloche / Harpe / Silence (vibration seule), puis
+  /// replanification native immédiate pour que la prochaine sonnerie
+  /// utilise le son choisi.
+  Future<void> changerSonPersonnalisee(int id, String son) async {
+    final store = SettingsStore.instance;
+    final alarmes = [...store.alarmesPersonnalisees()];
+    final i = alarmes.indexWhere((a) => a.id == id);
+    if (i < 0) return;
+    alarmes[i] = AlarmePersonnalisee(
+        id: alarmes[i].id,
+        libelle: alarmes[i].libelle,
+        prefs: alarmes[i].prefs.copyWith(son: son));
+    await store.sauvegarderAlarmesPersonnalisees(alarmes);
+    _rafraichirEtat();
+    await _replanifierArrierePlan(forcer: true);
+  }
+
   /// Supprime une alarme personnalisée (les notifications natives sont
   /// replanifiées — l'alarme supprimée disparaît de la planification).
   Future<void> supprimerPersonnalisee(int id) async {
