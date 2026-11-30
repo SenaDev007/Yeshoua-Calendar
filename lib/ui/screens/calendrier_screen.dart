@@ -26,6 +26,7 @@ import '../widgets/effet_festival.dart';
 import '../widgets/fetes_et_saisons.dart';
 import '../widgets/fiche_jour.dart';
 import '../widgets/images_fetes.dart';
+import '../widgets/page_fete_detail.dart';
 
 class CalendrierScreen extends ConsumerStatefulWidget {
   const CalendrierScreen({super.key});
@@ -156,6 +157,18 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        // Puce « Fêtes & saisons » — le même bouton que la vue Semaine,
+        // ici en variante claire (demande utilisateur : bouton présent
+        // dans tous les modes du calendrier).
+        Align(
+          alignment: Alignment.centerRight,
+          child: _chipFetes(
+              annee,
+              ImageSaison
+                  .noms[ImageSaison.depuisTrimestre(jour?.trimestre ?? 1)]!,
+              sombre: false),
+        ),
+        const SizedBox(height: 10),
         if (jour != null) ...[
           _carteJourBiblique(jour, maintenant, etat, hebreu),
           const SizedBox(height: 12),
@@ -349,7 +362,10 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
   Widget _carteProchaineFete(FeteBiblique fete, int joursRestants) {
     final couleur = AppColors.depuisHex(fete.couleur);
     final asset = imagePourFete(fete);
-    return Container(
+    // Tap → page de détail professionnelle de la fête (demande utilisateur).
+    return GestureDetector(
+      onTap: () => ouvrirFeteDetail(context, fete),
+      child: Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: couleur.withValues(alpha: 0.10),
@@ -424,12 +440,16 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
           ),
         ],
       ),
+      ),
     );
   }
 
   Widget _carteFete(FeteBiblique fete, int joursRestants) {
     final couleur = AppColors.depuisHex(fete.couleur);
-    return Container(
+    // Tap → page de détail professionnelle de la fête (demande utilisateur).
+    return GestureDetector(
+      onTap: () => ouvrirFeteDetail(context, fete),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
@@ -497,6 +517,7 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1003,37 +1024,42 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
         ),
       );
 
-  Widget _chipFetes(AnneeBiblique annee, String saison) => GestureDetector(
+  /// Puce « Fêtes & saisons » — le même bouton dans les QUATRE vues du
+  /// calendrier (demande utilisateur). [sombre] = posée sur l'en-tête
+  /// sombre de la vue Semaine (texte or clair) ; variante claire sinon
+  /// (texte or foncé, lisible sur fond ivoire/blanc).
+  Widget _chipFetes(AnneeBiblique annee, String saison, {bool sombre = true}) =>
+      GestureDetector(
         onTap: () => ouvrirFetesEtSaisons(context, annee),
         child: Container(
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
-            color: AppColors.orSolaire.withValues(alpha: 0.16),
+            color: AppColors.orSolaire.withValues(alpha: sombre ? 0.16 : 0.22),
             borderRadius: BorderRadius.circular(10),
-            border:
-                Border.all(color: AppColors.orSolaire.withValues(alpha: 0.55)),
+            border: Border.all(
+                color: AppColors.orSolaire.withValues(alpha: sombre ? 0.55 : 0.8)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded,
-                  size: 13, color: AppColors.orVif),
+              Icon(Icons.auto_awesome_rounded,
+                  size: 13, color: sombre ? AppColors.orVif : AppColors.orFonce),
               const SizedBox(width: 5),
               Flexible(
                 child: Text(
                   'Fêtes & saisons · $saison',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.orVif,
+                  style: TextStyle(
+                    color: sombre ? AppColors.orVif : AppColors.orFonce,
                     fontWeight: FontWeight.w800,
                     fontSize: 10.5,
                   ),
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 13, color: AppColors.orVif),
+              Icon(Icons.chevron_right_rounded,
+                  size: 13, color: sombre ? AppColors.orVif : AppColors.orFonce),
             ],
           ),
         ),
@@ -1161,18 +1187,23 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
                 ],
               ),
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: _boutonAujourdhui(() {
-                  final j = etat.jourBiblique ??
-                      annee.jourPourDate(_dateJourEnCours(etat));
-                  setState(() {
-                    if (j != null) {
-                      _trimestreCourant = j.trimestre;
-                      _jourSelectionne = j;
-                    }
-                  });
-                }),
+              Row(
+                children: [
+                  // Puce « Fêtes & saisons » — le même bouton que la vue
+                  // Semaine, en variante claire (demande utilisateur).
+                  Expanded(child: _chipFetes(annee, nom, sombre: false)),
+                  const SizedBox(width: 8),
+                  _boutonAujourdhui(() {
+                    final j = etat.jourBiblique ??
+                        annee.jourPourDate(_dateJourEnCours(etat));
+                    setState(() {
+                      if (j != null) {
+                        _trimestreCourant = j.trimestre;
+                        _jourSelectionne = j;
+                      }
+                    });
+                  }),
+                ],
               ),
             ],
           ),
@@ -1513,6 +1544,15 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
                   : null,
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        // Puce « Fêtes & saisons » — le même bouton que les autres vues,
+        // en variante claire (demande utilisateur).
+        Align(
+          alignment: Alignment.centerRight,
+          child: _chipFetes(
+              annee, ImageSaison.noms[ImageSaison.approx(aujourdhui)]!,
+              sombre: false),
         ),
         const SizedBox(height: 8),
         TitreSection(

@@ -13,6 +13,7 @@ import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
 import 'carte_saisonniere.dart';
 import 'images_fetes.dart';
+import 'page_fete_detail.dart';
 
 /// Ouvre le panneau « Fêtes & saisons » de l'année biblique donnée.
 void ouvrirFetesEtSaisons(BuildContext context, AnneeBiblique annee) {
@@ -203,7 +204,11 @@ class _ContenuFetesEtSaisons extends StatelessWidget {
   Widget _carteFete(FeteBiblique fete) {
     final couleur = AppColors.depuisHex(fete.couleur);
     final asset = imagePourFete(fete);
-    return Container(
+    // Tap → page de détail professionnelle : vraie photographie +
+    // enseignement torahique et messianique complet (demande utilisateur).
+    return GestureDetector(
+      onTap: () => ouvrirFeteDetail(context, fete),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -267,7 +272,26 @@ class _ContenuFetesEtSaisons extends StatelessWidget {
               if (fete.travailInterdit) _puce('Travail interdit'),
             ],
           ),
+          const SizedBox(height: 8),
+          // Appel à l'action — ouvre la page de détail complète.
+          Row(
+            children: [
+              Icon(Icons.auto_stories_rounded, size: 13, color: couleur),
+              const SizedBox(width: 6),
+              Text(
+                'Ouvrir l\u2019enseignement complet',
+                style: TextStyle(
+                  color: couleur,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Icon(Icons.chevron_right_rounded, size: 15, color: couleur),
+            ],
+          ),
         ],
+      ),
       ),
     );
   }

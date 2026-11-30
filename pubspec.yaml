@@ -12,7 +12,7 @@ publish_to: 'none'
 # that has already been uploaded »). Le versionName 1.0.17 reflète la
 # livraison : date biblique dynamique sur l'écran de sonnerie + CI/CD
 # Codemagic.
-version: 1.0.19+20
+version: 1.0.20+21
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -88,6 +88,7 @@ flutter:
     - assets/images/sonnerie-generique.gif
     - assets/images/cadran-biblique-fond.png
     - assets/images/fetes/
+    - assets/images/fetes/photos/
     - assets/sounds/shofar.mp3
     - assets/sounds/cloche.mp3
     - assets/sounds/harpe.mp3
