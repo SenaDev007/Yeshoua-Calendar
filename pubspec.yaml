@@ -6,13 +6,14 @@ description: >-
   la nuit, douze heures saisonnières, alarmes spirituelles RHEMA.
   Calculs astronomiques 100 % embarqués — fonctionne hors connexion.
 publish_to: 'none'
-# Version bumpée (1.0.16+17 → 1.0.17+18) : le versionCode (+18) doit être
-# strictement supérieur au dernier versionCode uploadé sur Play Store,
-# sinon Google Play bloque l'upload (« New APK/AAB uses a version code
-# that has already been uploaded »). Le versionName 1.0.17 reflète la
-# livraison : date biblique dynamique sur l'écran de sonnerie + CI/CD
-# Codemagic.
-version: 1.0.20+21
+# Version bumpée (1.0.20+21 → 1.0.21+22) : le versionCode (+22) doit être
+# strictement supérieur au dernier versionCode uploadé sur Play Store.
+# Le versionCode 21 a déjà été déployé (depuis un commit antérieur aux
+# dernières fonctionnalités — rendez-vous dynamiques, son choisissable,
+# page Fêtes & saisons) : Play Store refuse tout nouvel upload avec le
+# même versionCode. Le +22 force Google Play à accepter l'AAB contenant
+# l'intégralité du code à jour (HEAD 8b2b756).
+version: 1.0.21+22
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
