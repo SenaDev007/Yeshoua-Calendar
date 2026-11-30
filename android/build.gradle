@@ -18,24 +18,33 @@ subprojects {
 // (flutter_timezone, device_info_plus, package_info_plus…) compilent leur
 // Java en 11 mais laissent leur Kotlin à 1.8 par défaut, ce qui fait échouer
 // le build avec « Inconsistent JVM Target Compatibility Between Java and
-// Kotlin Tasks ». On force donc Java 11 + Kotlin 11 pour TOUS les
-// sous-projets, après leur évaluation, afin d'écraser toute valeur posée
-// par le build.gradle du plugin lui-même. (Le module :app est déjà
-// cohérent en 11/11 — ce bloc est un no-op pour lui.)
-subprojects {
-    afterEvaluate { project ->
-        if (project.hasProperty('android')) {
-            project.android {
-                compileOptions {
-                    sourceCompatibility JavaVersion.VERSION_11
-                    targetCompatibility JavaVersion.VERSION_11
-                }
+// Kotlin Tasks ». On force donc Java 11 + Kotlin 11 pour tous les sous-projets
+// possédant un module Android, via pluginManager.withPlugin : la configuration
+// s'applique au moment de l'application du plugin (donc avant la finalisation
+// du DSL par AGP) et ne dépend PAS de l'état d'évaluation du projet —
+// contrairement à afterEvaluate, que Gradle 9 refuse dès qu'un sous-projet a
+// déjà été évalué (configuration parallèle + evaluationDependsOn(':app')).
+// (Le module :app pose déjà 11/11 lui-même — ces réglages sont un no-op.)
+subprojects { subproject ->
+    subproject.pluginManager.withPlugin('com.android.library') {
+        subproject.android {
+            compileOptions {
+                sourceCompatibility JavaVersion.VERSION_11
+                targetCompatibility JavaVersion.VERSION_11
             }
         }
-        if (project.plugins.hasPlugin('org.jetbrains.kotlin.android') || project.plugins.hasPlugin('kotlin-android')) {
-            project.android.kotlinOptions {
-                jvmTarget = '11'
+    }
+    subproject.pluginManager.withPlugin('com.android.application') {
+        subproject.android {
+            compileOptions {
+                sourceCompatibility JavaVersion.VERSION_11
+                targetCompatibility JavaVersion.VERSION_11
             }
+        }
+    }
+    subproject.pluginManager.withPlugin('org.jetbrains.kotlin.android') {
+        subproject.android.kotlinOptions {
+            jvmTarget = '11'
         }
     }
 }
