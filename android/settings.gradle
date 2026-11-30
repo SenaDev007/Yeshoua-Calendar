@@ -24,3 +24,43 @@ plugins {
 }
 
 include ":app"
+
+// AVANT toute évaluation de projet — ce fichier s'évalue en premier — on
+// enregistre pour CHAQUE projet un callback afterEvaluate qui force la
+// cohérence JVM (Java 11 / Kotlin 11) après l'évaluation de son
+// build.gradle mais AVANT la finalisation du DSL par AGP. Requis sous
+// AGP 9 + KGP 2.2 : plusieurs plugins Flutter (flutter_timezone,
+// device_info_plus, package_info_plus…) compilent leur Java en 11 mais
+// laissent leur Kotlin à 1.8, ce qui fait échouer le build avec
+// « Inconsistent JVM Target Compatibility Between Java and Kotlin Tasks ».
+//
+// Pourquoi ici et pas dans build.gradle racine ? Gradle 9 évalue les
+// projets — parfois en parallèle pendant l'évaluation du racine : un bloc
+// subprojects { afterEvaluate { … } } du racine peut tomber sur un projet
+// déjà évalué (« Cannot run Project.afterEvaluate(Closure) when the
+// project is already evaluated »), et un accès direct à l'extension
+// android depuis le racine est en course avec le thread du projet
+// (« Could not get unknown property 'android' for project
+// ':audioplayers_android' »). Enregistré au settings avant toute
+// évaluation, le callback afterEvaluate est posé dans le thread du projet
+// lui-même, avant que celui-ci ne soit évalué : ni exception d'état, ni
+// course — et il s'exécute en PREMIER de la file des afterEvaluate, avant
+// le finalizeDsl d'AGP, afin d'écraser toute valeur posée par le
+// build.gradle du plugin. (Le module :app pose déjà 11/11 lui-même :
+// réglages sans effet pour lui.)
+gradle.beforeProject { project ->
+    project.afterEvaluate { p ->
+        def androidExt = p.extensions.findByName('android')
+        if (androidExt != null) {
+            androidExt.compileOptions {
+                sourceCompatibility JavaVersion.VERSION_11
+                targetCompatibility JavaVersion.VERSION_11
+            }
+            if (p.plugins.hasPlugin('org.jetbrains.kotlin.android') || p.plugins.hasPlugin('kotlin-android')) {
+                androidExt.kotlinOptions {
+                    jvmTarget = '11'
+                }
+            }
+        }
+    }
+}
