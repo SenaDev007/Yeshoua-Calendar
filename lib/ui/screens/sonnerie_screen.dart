@@ -28,7 +28,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
-import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
@@ -426,6 +425,14 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
   String _2(int n) => n.toString().padLeft(2, '0');
 }
 
+/// Icône Lucide OFFICIELLE « alarm-clock » (lucide.dev) — INLINE dans le
+/// projet. Le package pub `lucide_icons` 0.257.0 étend `IconData`, devenu
+/// classe finale dans Flutter récent : il ne compile plus. La police
+/// Lucide officielle est embarquée en asset (assets/fonts/lucide.ttf) et
+/// le codepoint 0xf106 est celui du package d'origine — même icône, même
+/// rendu, sans dépendance externe.
+const IconData iconeAlarmeLucide = IconData(0xf106, fontFamily: 'Lucide');
+
 /// ICÔNE LUCIDE ANIMÉE de l'écran de sonnerie (demande utilisateur
 /// v1.0.15 : « utilise une icône professionnelle lucide et animée ») —
 /// l'icône OFFICIELLE « alarm-clock » (lucide.dev) effectue un pendule de
@@ -497,7 +504,7 @@ class _IconeAlarmeLucide extends StatelessWidget {
                 Transform.rotate(
                   angle: angle,
                   child: Icon(
-                    LucideIcons.alarmClock,
+                    iconeAlarmeLucide,
                     size: taille * 0.92,
                     color: AppColors.orSolaire,
                   ),

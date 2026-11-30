@@ -106,8 +106,10 @@ class AccueilScreen extends ConsumerWidget {
     String? nomProchainRendezVous;
     void comparer(DateTime? instant, String nom) {
       if (instant == null) return;
-      if (instantLePlusProche == null ||
-          instant.isBefore(instantLePlusProche)) {
+      // Copie locale : Dart ne promeut pas en non-null une variable locale
+      // mutée par une closure — la comparaison exige un non-null garanti.
+      final DateTime? courant = instantLePlusProche;
+      if (courant == null || instant.isBefore(courant)) {
         instantLePlusProche = instant;
         nomProchainRendezVous = nom;
       }
@@ -390,8 +392,8 @@ class AccueilScreen extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        'à ${heureCivilFormat(instantLePlusProche)} — '
-                        'dans ${dureeFormat(instantLePlusProche.difference(etat.maintenant))}',
+                        'à ${heureCivilFormat(instantLePlusProche!)} — '
+                        'dans ${dureeFormat(instantLePlusProche!.difference(etat.maintenant))}',
                         style: const TextStyle(
                           color: AppColors.grisSecondaire,
                           fontSize: 12,

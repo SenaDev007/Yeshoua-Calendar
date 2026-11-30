@@ -134,7 +134,7 @@ class _ContenuFetesEtSaisons extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               for (final trimestre in [1, 2, 3, 4])
-                _sectionSaison(trimestre, fetesOuvertures),
+                _sectionSaison(context, trimestre, fetesOuvertures),
             ],
           ),
         ),
@@ -142,7 +142,8 @@ class _ContenuFetesEtSaisons extends StatelessWidget {
     );
   }
 
-  Widget _sectionSaison(int trimestre, List<FeteBiblique> fetes) {
+  Widget _sectionSaison(
+      BuildContext context, int trimestre, List<FeteBiblique> fetes) {
     final saison = SaisonBiblique.values[trimestre - 1];
     final nom = ImageSaison.noms[saison]!;
     final fetesSaison = fetes
@@ -195,13 +196,15 @@ class _ContenuFetesEtSaisons extends StatelessWidget {
               ),
             )
           else
-            for (final fete in fetesSaison) _carteFete(fete),
+            for (final fete in fetesSaison) _carteFete(context, fete),
         ],
       ),
     );
   }
 
-  Widget _carteFete(FeteBiblique fete) {
+  /// Carte d'une fête — le contexte est passé explicitement : une méthode
+  /// d'instance d'un StatelessWidget n'a pas accès au getter « context ».
+  Widget _carteFete(BuildContext context, FeteBiblique fete) {
     final couleur = AppColors.depuisHex(fete.couleur);
     final asset = imagePourFete(fete);
     // Tap → page de détail professionnelle : vraie photographie +

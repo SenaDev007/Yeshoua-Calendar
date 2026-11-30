@@ -27,6 +27,7 @@ import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
 import '../../services/apercu_sonore.dart';
 import '../../services/notification_service.dart';
+import '../../services/settings_store.dart';
 import '../../state/alarms_controller.dart';
 import '../../state/horloge_controller.dart';
 import '../widgets/cartes.dart';

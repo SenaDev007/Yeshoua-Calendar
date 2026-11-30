@@ -133,7 +133,9 @@ class _PeintreFestival extends CustomPainter {
   ];
 
   /// Petit hasard déterministe (hash GLSL) : deux graines → [0, 1[.
-  static double _alea(double a, double b) {
+  /// Paramètres « num » : accepte aussi bien les indices int (i, k) que les
+  /// graines double passées par les peintres.
+  static double _alea(num a, num b) {
     final x = math.sin(a * 127.1 + b * 311.7) * 43758.5453;
     return x - x.floorToDouble();
   }
