@@ -10,8 +10,13 @@
 ///       de sonnerie + ondes concentriques, pulsés au rythme de l'alarme ;
 ///   • TOUTES les informations : badge « alarme en cours », type,
 ///       titre, message, date ;
-///   • bouton ARRÊTER (et retour système) : coupe la sonnerie native
-///       (flux ALARM + vibration) via SonnerieLiaison.
+///   • RÉPÉTITION +5 minutes (demande utilisateur v1.0.18) : reprogramme
+///       LA MÊME alarme 5 minutes plus tard via la chaîne native
+///       setAlarmClock (plein écran + flux ALARM + vibration) ;
+///   • GLISSER VERS LE HAUT POUR ARRÊTER (demande utilisateur v1.0.18,
+///       à la place du bouton d'arrêt) : poignée avec flèche indicative
+///       animée — relâchée au-delà du seuil, elle coupe la sonnerie
+///       native (flux ALARM + vibration) via SonnerieLiaison.
 ///
 /// Le son et la vibration restent portés par le service natif
 /// (AlarmeSonnerieService) — l'écran ne double jamais la sonnerie.
@@ -27,6 +32,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
+import '../../services/alarme_native.dart';
 import '../../services/sonnerie_liaison.dart';
 import '../../state/horloge_controller.dart';
 
@@ -86,6 +92,31 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
 
   Future<void> _arreter() async {
     await SonnerieLiaison.instance.arreter();
+    if (mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// RÉPÉTITION +5 MIN (demande utilisateur v1.0.18) : coupe la sonnerie
+  /// en cours et reprogramme LA MÊME alarme 5 minutes plus tard, par la
+  /// chaîne native setAlarmClock — plein écran, son flux ALARM et
+  /// vibration, exactement comme un déclenchement normal.
+  ///
+  /// Identifiant DÉDIÉ (900000 + id) : n'écrase JAMAIS l'alarme
+  /// quotidienne du lendemain (déjà réarmée par AlarmeReceiver sous
+  /// l'identifiant d'origine) ni les alarmes personnalisées. Un second
+  /// appui avant la répétition remplace simplement la répétition en
+  /// attente (FLAG_UPDATE_CURRENT natif, même identifiant).
+  Future<void> _repetir() async {
+    await SonnerieLiaison.instance.arreter();
+    await AlarmeNative.planifier(
+      id: 900000 + widget.alarme.id,
+      titre: widget.alarme.titre,
+      corps: widget.alarme.corps,
+      son: widget.alarme.son,
+      mode: AlarmeNative.modeAlarme,
+      instant: DateTime.now().add(const Duration(minutes: 5)),
+    );
     if (mounted && Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     }
@@ -304,38 +335,42 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
                         fontSize: 12.5,
                       ),
                     ),
-                  const SizedBox(height: 22),
-                  // ── ARRÊTER — coupe la sonnerie native ──
+                  const SizedBox(height: 18),
+                  // ── RÉPÉTITION +5 MIN — l'alarme retentit à nouveau 5
+                  //    minutes plus tard (demande utilisateur v1.0.18) ──
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 34),
                     child: SizedBox(
                       width: double.infinity,
-                      height: 58,
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.stop_circle_outlined,
-                            size: 27),
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.snooze_rounded, size: 24),
                         label: const Text(
-                          'Arrêter la sonnerie',
+                          'Répéter dans 5 minutes',
                           style: TextStyle(
-                            fontSize: 16.5,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.3,
                           ),
                         ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.orFonce,
-                          foregroundColor: Colors.white,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.orVif,
+                          side: BorderSide(
+                              color:
+                                  AppColors.orSolaire.withValues(alpha: 0.6),
+                              width: 1.4),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: BorderSide(
-                                color:
-                                    AppColors.orSolaire.withValues(alpha: 0.6)),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        onPressed: _arreter,
+                        onPressed: _repetir,
                       ),
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  // ── GLISSER VERS LE HAUT POUR ARRÊTER — à la place du
+                  //    bouton d'arrêt (demande utilisateur v1.0.18) ──
+                  _GlissiereArret(pulsation: _pulsation, onArreter: _arreter),
                   const SizedBox(height: 20),
                 ],
               ),
@@ -472,6 +507,151 @@ class _IconeAlarmeLucide extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// ⭐ GLISSER VERS LE HAUT POUR ARRÊTER — demande utilisateur v1.0.18 :
+/// « au lieu d'un bouton, nous allons faire glisser vers le haut. Il y
+/// aura une flèche indicative vers le haut et lorsque l'utilisateur
+/// glisse vers le haut, ça va arrêter l'alarme ».
+///
+/// Poignée pleine largeur : la double flèche « flotte » vers le haut au
+/// rythme de la pulsation de la sonnerie (indication du geste), la
+/// poignée suit le doigt, et dès que le seuil de glissement est franchi
+/// elle passe au VERT — relâcher alors arrête la sonnerie native et
+/// referme l'écran. Relâcher avant le seuil la fait revenir doucement en
+/// place.
+class _GlissiereArret extends StatefulWidget {
+  const _GlissiereArret({required this.pulsation, required this.onArreter});
+
+  /// Pulsation commune de l'écran (0→1→0) — anime la flèche indicative.
+  final Animation<double> pulsation;
+
+  /// Arrêt complet de la sonnerie native + fermeture de l'écran.
+  final Future<void> Function() onArreter;
+
+  @override
+  State<_GlissiereArret> createState() => _GlissiereArretState();
+}
+
+class _GlissiereArretState extends State<_GlissiereArret> {
+  /// Hauteur de la poignée (px) — base du déplacement relatif animé.
+  static const double _hauteur = 62;
+
+  /// Seuil de glissement (px vers le haut) : au-delà, relâcher arrête.
+  static const double _seuil = 84;
+
+  /// Déplacement maximal (px) — la poignée ne s'envole pas hors écran.
+  static const double _maxDeplacement = 150;
+
+  double _decalage = 0;
+  bool _enGlissement = false;
+  bool _arretDemande = false;
+
+  bool get _pret => _decalage <= -_seuil;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onVerticalDragStart: (_) => setState(() => _enGlissement = true),
+      onVerticalDragUpdate: (details) {
+        setState(() {
+          // Suivi instantané du doigt, borné : jamais au-dessus du point
+          // de départ, jamais à plus de [_maxDeplacement] vers le haut.
+          _decalage = math.max(
+            -_maxDeplacement,
+            math.min(0.0, _decalage + details.delta.dy),
+          );
+        });
+      },
+      onVerticalDragEnd: (details) {
+        if (_pret && !_arretDemande) {
+          // Seuil franchi : la sonnerie s'arrête, l'écran se referme.
+          setState(() {
+            _enGlissement = false;
+            _arretDemande = true;
+          });
+          widget.onArreter();
+        } else {
+          // Relâché trop tôt : retour doux à la position de départ.
+          setState(() {
+            _enGlissement = false;
+            _decalage = 0;
+          });
+        }
+      },
+      onVerticalDragCancel: () => setState(() {
+        _enGlissement = false;
+        _decalage = 0;
+      }),
+      child: AnimatedSlide(
+        // Pendant le doigt : suivi instantané (aucune latence) ; au
+        // relâchement : retour animé et doux.
+        duration:
+            _enGlissement ? Duration.zero : const Duration(milliseconds: 240),
+        curve: Curves.easeOutBack,
+        offset: Offset(0, _decalage / _hauteur),
+        child: AnimatedOpacity(
+          duration:
+              _enGlissement ? Duration.zero : const Duration(milliseconds: 240),
+          opacity: _arretDemande ? 0.45 : 1.0,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 34),
+            width: double.infinity,
+            height: _hauteur,
+            decoration: BoxDecoration(
+              // La poignée passe au VERT dès que le seuil est franchi :
+              // l'utilisateur sait qu'il peut relâcher pour arrêter.
+              color: _pret
+                  ? AppColors.succes.withValues(alpha: 0.9)
+                  : AppColors.orFonce.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: _pret
+                    ? AppColors.succes
+                    : AppColors.orSolaire.withValues(alpha: 0.6),
+                width: _pret ? 2 : 1.2,
+              ),
+            ),
+            child: AnimatedBuilder(
+              animation: widget.pulsation,
+              builder: (context, enfant) {
+                final p = widget.pulsation.value; // 0→1→0
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // FLÈCHE INDICATIVE vers le haut : double chevron qui
+                    // flotte au rythme de la sonnerie.
+                    Transform.translate(
+                      offset: Offset(0, -5 * (1 - p)),
+                      child: const Icon(
+                        Icons.keyboard_double_arrow_up_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Flexible(
+                      child: Text(
+                        'Glisser vers le haut pour arrêter',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

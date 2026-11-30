@@ -90,27 +90,49 @@ class AccueilScreen extends ConsumerWidget {
           )
         : null;
 
-    // Prochain rendez-vous spirituel = première alarme planifiée à venir
-    // (les trois RHEMA + les alarmes personnalisées §8.5).
-    String? nomProchainRendezVous;
+    // Prochain rendez-vous spirituel — VIVANT (demande utilisateur
+    // v1.0.18) : recalculé à CHAQUE SECONDE depuis l'heure réelle et le
+    // prochain coucher du soleil réel. Les rendez-vous PASSÉS quittent
+    // automatiquement et le suivant de la même journée biblique (du
+    // coucher du soleil au coucher du soleil suivant) prend leur place —
+    // les rendez-vous se succèdent : RHEMA du matin → prière de
+    // l'après-midi → méditation → RHEMA du soir → alarmes personnalisées.
+    // L'ancien code lisait des instants stockés dans l'état des alarmes
+    // (construits une seule fois par jour biblique) : après le passage
+    // d'une alarme, l'ancien instant périmé restait affiché (et une
+    // alarme personnalisée pouvait rester « prochain rendez-vous » toute
+    // la journée).
     DateTime? instantLePlusProche;
-    for (final a in alarms.alarmes) {
-      if (a.prefs.activee && a.prochainInstant != null) {
-        if (instantLePlusProche == null ||
-            a.prochainInstant!.isBefore(instantLePlusProche)) {
-          instantLePlusProche = a.prochainInstant;
-          nomProchainRendezVous = a.nom;
-        }
+    String? nomProchainRendezVous;
+    void comparer(DateTime? instant, String nom) {
+      if (instant == null) return;
+      if (instantLePlusProche == null ||
+          instant.isBefore(instantLePlusProche)) {
+        instantLePlusProche = instant;
+        nomProchainRendezVous = nom;
       }
     }
+
+    for (final a in alarms.alarmes) {
+      comparer(
+        prochainInstantVivant(
+          type: a.type,
+          prefs: a.prefs,
+          maintenant: etat.maintenant,
+          prochainCoucher: etat.prochainCoucher,
+        ),
+        a.nom,
+      );
+    }
     for (final p in alarms.personnalisees) {
-      if (p.prefs.activee && p.prochainInstant != null) {
-        if (instantLePlusProche == null ||
-            p.prochainInstant!.isBefore(instantLePlusProche)) {
-          instantLePlusProche = p.prochainInstant;
-          nomProchainRendezVous = p.libelle;
-        }
-      }
+      comparer(
+        prochainInstantVivant(
+          prefs: p.prefs,
+          maintenant: etat.maintenant,
+          prochainCoucher: etat.prochainCoucher,
+        ),
+        p.libelle,
+      );
     }
 
     return ListView(

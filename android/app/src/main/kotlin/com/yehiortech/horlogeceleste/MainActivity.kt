@@ -1,6 +1,9 @@
 package com.yehiortech.horlogeceleste
 
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
 import com.yehiortech.horlogeceleste.alarme.AlarmeScheduler
 import com.yehiortech.horlogeceleste.alarme.AlarmeSonnerieService
 import io.flutter.embedding.android.FlutterActivity
@@ -24,6 +27,41 @@ class MainActivity : FlutterActivity() {
     private val canalSonnerie = "horloge_celeste/sonnerie"
     private var canalSonnerieDart: MethodChannel? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        preparerEcranAlarme(intent)
+    }
+
+    /** DEMANDE UTILISATEUR v1.0.18 : « lorsque le téléphone est verrouillé,
+     *  l'alarme résonne, mais l'écran ne s'allume pas. Normalement, l'écran
+     *  devrait s'allumer de façon automatique en affichant l'écran de
+     *  l'alarme personnalisé. »
+     *
+     *  Lancement PAR L'ALARME uniquement (mode « alarme » porté par l'
+     *  intent de la notification plein écran) : l'activité s'affiche PAR-
+     *  DESSUS l'écran de verrouillage (setShowWhenLocked), l'ÉCRAN S'ALLUME
+     *  automatiquement (setTurnScreenOn) et reste allumé pendant toute la
+     *  sonnerie (FLAG_KEEP_SCREEN_ON — retiré à l'arrêt). Le lancement
+     *  normal par l'icône de l'application n'est pas concerné. */
+    private fun preparerEcranAlarme(intention: Intent?) {
+        val mode = intention?.getStringExtra(AlarmeScheduler.EXTRA_MODE) ?: return
+        if (mode != AlarmeScheduler.MODE_ALARME) return
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            // Android 7.x et antérieurs : drapeaux de fenêtre historiques.
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
+        }
+        // La sonnerie peut durer jusqu'à 5 minutes : l'écran reste allumé
+        // tant que l'écran de sonnerie est devant — drapeau retiré à l'arrêt.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         canalSonnerieDart =
@@ -42,6 +80,11 @@ class MainActivity : FlutterActivity() {
                                         ).setAction(
                                             AlarmeSonnerieService.ACTION_ARRETER,
                                         ),
+                                    )
+                                    // Sonnerie terminée : l'écran peut se
+                                    // remettre en veille normalement.
+                                    window.clearFlags(
+                                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                                     )
                                     resultat.success(true)
                                 } catch (_: Exception) {
@@ -121,9 +164,12 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // App DÉJÀ OUVERTE : la notification plein écran relance l'activité
-        // (launchMode singleTop) — l'alarme fraîche est poussée immédiatement
-        // à Flutter, qui affiche l'écran de sonnerie dessiné.
+        // App DÉJÀ OUVERTE (donc écran allumé) : la notification plein écran
+        // relance l'activité (launchMode singleTop) — l'alarme fraîche est
+        // poussée immédiatement à Flutter, qui affiche l'écran de sonnerie
+        // dessiné. Les drapeaux verrouillage/écran sont (re)posés ici aussi
+        // pour couvrir la sonnerie suivante.
+        preparerEcranAlarme(intent)
         val alarme = alarmeCourante()
         if (alarme != null) {
             canalSonnerieDart?.invokeMethod("alarmeDeclenchee", alarme)

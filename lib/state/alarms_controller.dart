@@ -394,6 +394,38 @@ class AlarmsController extends Notifier<AlarmsState> {
   }
 }
 
+/// Prochain déclenchement VIVANT d'une alarme — recalculé À CHAQUE
+/// AFFICHAGE depuis l'heure réelle (demande utilisateur v1.0.18 : « un
+/// prochain déclenchement ne peut pas être encore la date passée » — les
+/// instants stockés dans l'état deviennent périmés dès que le rendez-vous
+/// sonne ; celui-ci est ici recalculé de zéro) :
+///   • alarmes à HEURE FIXE (RHEMA du matin, prière de l'après-midi,
+///     méditation, alarmes personnalisées) : prochaine occurrence
+///     STRICTEMENT postérieure à [maintenant] — aujourd'hui à l'heure
+///     choisie si elle n'est pas encore passée, sinon DEMAIN à la même
+///     heure, conformément au réglage de l'utilisateur ;
+///   • RHEMA DU SOIR : prochain coucher du soleil RÉEL de la position
+///     (strictement futur) — les rendez-vous passés quittent
+///     automatiquement et le suivant de la journée biblique
+///     (coucher → coucher) prend leur place.
+/// Retourne null si l'alarme est désactivée ou si le coucher est
+/// incalculable (région polaire).
+DateTime? prochainInstantVivant({
+  TypeAlarme? type,
+  required AlarmePrefs prefs,
+  required DateTime maintenant,
+  DateTime? prochainCoucher,
+}) {
+  if (!prefs.activee) return null;
+  if (type == TypeAlarme.rhemaSoir) {
+    return prochainCoucher != null && prochainCoucher.isAfter(maintenant)
+        ? prochainCoucher
+        : null;
+  }
+  return AlarmPlanner.prochainRhemaMatin(maintenant,
+      heure: prefs.heure, minute: prefs.minute);
+}
+
 /// Provider des alarmes.
 final alarmsProvider =
     NotifierProvider<AlarmsController, AlarmsState>(AlarmsController.new);

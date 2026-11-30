@@ -28,6 +28,7 @@ import '../../data/models/formatters.dart';
 import '../../services/apercu_sonore.dart';
 import '../../services/notification_service.dart';
 import '../../state/alarms_controller.dart';
+import '../../state/horloge_controller.dart';
 import '../widgets/cartes.dart';
 
 class AlarmesScreen extends ConsumerStatefulWidget {
@@ -428,45 +429,13 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          // Prochain déclenchement calculé dynamiquement (§8).
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: alarme.prefs.activee
-                  ? couleur.withValues(alpha: 0.07)
-                  : AppColors.ardoisePastel.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.schedule,
-                  size: 14,
-                  color:
-                      alarme.prefs.activee ? couleur : AppColors.grisSecondaire,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    alarme.prefs.activee && alarme.prochainInstant != null
-                        ? 'Prochain déclenchement : '
-                            '${dateLongueFrancais(alarme.prochainInstant!)} à '
-                            '${heureCivilFormat(alarme.prochainInstant!)}'
-                        : alarme.prefs.activee
-                            ? 'Déclenchement calculé après le prochain coucher du soleil.'
-                            : 'Alarme désactivée.',
-                    style: TextStyle(
-                      color: alarme.prefs.activee
-                          ? AppColors.ardoise
-                          : AppColors.grisSecondaire,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          // Prochain déclenchement VIVANT (§8) — recalculé chaque minute
+          // depuis l'heure réelle et le réglage de l'utilisateur ; jamais
+          // une date passée (demande utilisateur v1.0.18).
+          _LigneProchainDeclenchement(
+            type: alarme.type,
+            prefs: alarme.prefs,
+            couleur: couleur,
           ),
           const SizedBox(height: 10),
           // ── Horaire réglable (§8.4) : le RHEMA du matin, la prière de
@@ -614,8 +583,8 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
                     ),
                     Text(
                       'Quotidienne · '
-                      '${_2(alarme.prefs.heure)} h ${_2(alarme.prefs.minute)}'
-                      '${alarme.prochainInstant != null && alarme.prefs.activee ? ' — dans ${dureeFormat(alarme.prochainInstant!.difference(DateTime.now()))}' : ''}',
+                      '${_2(alarme.prefs.heure)} h ${_2(alarme.prefs.minute)} '
+                      '— réglable',
                       style: const TextStyle(
                         color: AppColors.grisSecondaire,
                         fontSize: 11.5,
@@ -716,6 +685,10 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          // Prochain déclenchement VIVANT — recalculé chaque minute
+          // depuis l'heure réelle (jamais une date passée).
+          _LigneProchainDeclenchement(prefs: alarme.prefs, couleur: couleur),
         ],
       ),
     );
@@ -950,4 +923,89 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
   }
 
   String _2(int n) => n.toString().padLeft(2, '0');
+}
+
+/// ⭐ LIGNE « PROCHAIN DÉCLENCHEMENT » VIVANTE — demande utilisateur
+/// v1.0.18 : « un prochain déclenchement ne peut pas être encore la date
+/// précédente », « il faut que ça soit dynamique en fonction du réglage
+/// de l'utilisateur lui-même ».
+///
+/// La ligne se recalcule CHAQUE MINUTE (battement minute du
+/// horlogeProvider) depuis l'heure réelle et les RÉGLAGES de
+/// l'utilisateur (heure/minute choisies) ; le RHEMA du soir suit le
+/// prochain coucher du soleil RÉEL de la position. L'occurrence affichée
+/// est toujours STRICTEMENT future : aujourd'hui à l'heure choisie si
+/// elle n'est pas encore passée, sinon DEMAIN à la même heure — les
+/// rendez-vous passés quittent automatiquement.
+class _LigneProchainDeclenchement extends ConsumerWidget {
+  const _LigneProchainDeclenchement({
+    required this.prefs,
+    required this.couleur,
+    this.type,
+  });
+
+  final AlarmePrefs prefs;
+  final Color couleur;
+
+  /// Type de l'alarme spirituelle (null = alarme personnalisée —
+  /// toujours à heure civile fixe choisie).
+  final TypeAlarme? type;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Battement MINUTE : reconstruction à chaque changement de minute —
+    // le jour change aussi, donc la date affichée roule au lendemain dès
+    // que l'heure choisie est passée.
+    ref.watch(horlogeProvider.select((e) =>
+        e.maintenant.day * 1440 +
+        e.maintenant.hour * 60 +
+        e.maintenant.minute));
+    final coucher =
+        ref.watch(horlogeProvider.select((e) => e.prochainCoucher));
+    final instant = prochainInstantVivant(
+      type: type,
+      prefs: prefs,
+      maintenant: DateTime.now(),
+      prochainCoucher: coucher,
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: prefs.activee
+            ? couleur.withValues(alpha: 0.07)
+            : AppColors.ardoisePastel.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.schedule,
+            size: 14,
+            color: prefs.activee ? couleur : AppColors.grisSecondaire,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              !prefs.activee
+                  ? 'Alarme désactivée.'
+                  : instant != null
+                      ? 'Prochain déclenchement : '
+                          '${dateLongueFrancais(instant)} à '
+                          '${heureCivilFormat(instant)}'
+                      : 'Déclenchement au prochain coucher du soleil '
+                          '(calcul solaire).',
+              style: TextStyle(
+                color: prefs.activee
+                    ? AppColors.ardoise
+                    : AppColors.grisSecondaire,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
