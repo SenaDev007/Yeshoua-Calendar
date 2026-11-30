@@ -52,6 +52,17 @@ gradle.beforeProject { project ->
     project.afterEvaluate { p ->
         def androidExt = p.extensions.findByName('android')
         if (androidExt != null) {
+            // ⚠️ ALIGNEMENT compileSdk — certains plugins natifs figent leur
+            // compileSdk à un SDK trop ancien (vibration 2.1.0 → android-33)
+            // alors que leurs dépendances androidx récentes (fragment 1.7,
+            // lifecycle 2.7, core-ktx 1.13, window 1.2, exifinterface 1.4…)
+            // exigent API 34+ : checkReleaseAarMetadata échouait avec 15
+            // erreurs « :vibration is currently compiled against android-33 ».
+            // On aligne chaque module natif sur le compileSdk de l'app (36)
+            // — sans toucher aux minSdk/targetSdk propres aux plugins. Ici
+            // plutôt que dans le build.gradle racine pour la MÊME raison que
+            // la cohérence JVM ci-dessus : Gradle 9 + évaluation parallèle.
+            androidExt.compileSdk = 36
             androidExt.compileOptions {
                 sourceCompatibility JavaVersion.VERSION_11
                 targetCompatibility JavaVersion.VERSION_11

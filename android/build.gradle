@@ -13,23 +13,6 @@ subprojects {
     project.evaluationDependsOn(':app')
 }
 
-// ⚠️ ALIGNEMENT compileSdk DES PLUGINS — certains plugins natifs figent
-// leur compileSdk à un SDK trop ancien (vibration 2.1.0 → android-33)
-// alors que leurs dépendances androidx récentes (fragment 1.7, lifecycle
-// 2.7, core-ktx 1.13…) exigent API 34+ : checkReleaseAarMetadata échouait
-// avec « :vibration is currently compiled against android-33 ». On force
-// chaque module natif à compiler avec le compileSdk de l'application (36)
-// — sans toucher aux minSdk/targetSdk propres à chaque plugin.
-subprojects {
-    afterEvaluate { project ->
-        if (project.hasProperty("android")) {
-            project.android {
-                compileSdk 36
-            }
-        }
-    }
-}
-
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
