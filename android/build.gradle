@@ -13,6 +13,33 @@ subprojects {
     project.evaluationDependsOn(':app')
 }
 
+// AGP 9 + Kotlin Gradle Plugin 2.x : validation stricte de la cohérence des
+// cibles JVM à l'intérieur de chaque module. Plusieurs plugins Flutter
+// (flutter_timezone, device_info_plus, package_info_plus…) compilent leur
+// Java en 11 mais laissent leur Kotlin à 1.8 par défaut, ce qui fait échouer
+// le build avec « Inconsistent JVM Target Compatibility Between Java and
+// Kotlin Tasks ». On force donc Java 11 + Kotlin 11 pour TOUS les
+// sous-projets, après leur évaluation, afin d'écraser toute valeur posée
+// par le build.gradle du plugin lui-même. (Le module :app est déjà
+// cohérent en 11/11 — ce bloc est un no-op pour lui.)
+subprojects {
+    afterEvaluate { project ->
+        if (project.hasProperty('android')) {
+            project.android {
+                compileOptions {
+                    sourceCompatibility JavaVersion.VERSION_11
+                    targetCompatibility JavaVersion.VERSION_11
+                }
+            }
+        }
+        if (project.plugins.hasPlugin('org.jetbrains.kotlin.android') || project.plugins.hasPlugin('kotlin-android')) {
+            project.android.kotlinOptions {
+                jvmTarget = '11'
+            }
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
