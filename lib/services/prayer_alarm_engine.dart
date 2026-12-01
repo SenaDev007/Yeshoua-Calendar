@@ -79,7 +79,9 @@ class PrayerAlarmEngine {
     // par jour », Daniel 6:11), la MÉDITATION des Saintes Écritures (heure
     // libre) et le RHEMA du soir (au coucher du soleil réel). Les trois
     // premières sonnent quotidiennement à l'heure civile choisie ; le
-    // RHEMA du soir suit le coucher (horizon 7 jours).
+    // RHEMA du soir suit le coucher (horizon 7 jours), avec un DÉCALAGE
+    // réglable depuis la page Alarmes (v1.0.23 : avant ou après le
+    // coucher — l'ancre reste le coucher réel).
     final alarmes = [
       AlarmeSpirituelle(
         type: TypeAlarme.rhemaMatin,
@@ -130,7 +132,14 @@ class PrayerAlarmEngine {
       ),
       AlarmeSpirituelle(
         type: TypeAlarme.rhemaSoir,
-        nom: 'RHEMA du soir — au coucher du soleil',
+        // NOM adapté au décalage réglable (v1.0.23) : « au coucher du
+        // soleil » par défaut ; « coucher +15 min » / « coucher −10 min »
+        // sinon — le titre de la notification reflète le réglage.
+        nom: prefs.soir.decalageCoucher == 0
+            ? 'RHEMA du soir — au coucher du soleil'
+            : 'RHEMA du soir — coucher '
+                '${prefs.soir.decalageCoucher > 0 ? '+' : ''}'
+                '${prefs.soir.decalageCoucher} min',
         message: prefs.soir.message.isEmpty
             ? AlarmPlanner.messageSoirDefaut
             : prefs.soir.message,
@@ -140,6 +149,7 @@ class PrayerAlarmEngine {
         heure: prefs.soir.heure,
         minute: prefs.soir.minute,
         minutesAvant: prefs.soir.minutesAvant,
+        minutesApresCoucher: prefs.soir.decalageCoucher,
       ),
     ];
 

@@ -238,7 +238,7 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
           ),
           const SizedBox(height: 10),
           Text(
-            '${j.jourDuMois} ${j.nomMois}',
+            '${j.jourDuMois} ${moisHebreuAvecNumero(j.mois, j.nomMois)}',
             style: const TextStyle(
               color: AppColors.blanc,
               fontWeight: FontWeight.w800,
@@ -884,7 +884,7 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
                       ),
                     ),
                     Text(
-                      j.nomMois,
+                      moisHebreuAvecNumero(j.mois, j.nomMois, compact: true),
                       style: const TextStyle(
                         color: AppColors.grisSecondaire,
                         fontSize: 6.5,
@@ -1446,7 +1446,7 @@ class _CalendrierScreenState extends ConsumerState<CalendrierScreen>
 
         // ── Fêtes du mois ──
         TitreSection(
-          'Fêtes du mois de $nomMois',
+          'Fêtes du mois de $nomMois (mois $_moisCourant)',
           icone: Icons.celebration_outlined,
           couleur: AppColors.orSolaire,
         ),

@@ -40,6 +40,13 @@ class AlarmeSpirituelle {
   /// (défaut 5 ; réglable §8.4).
   final int minutesAvant;
 
+  /// RHEMA DU SOIR uniquement — décalage réglable par rapport au coucher
+  /// du soleil réel (demande utilisateur v1.0.23) : 0 = au coucher exact
+  /// (défaut, norme biblique §7), positif = minutes APRÈS le coucher,
+  /// négatif = minutes AVANT. L'ancre reste le coucher réel : la sonnerie
+  /// suit les saisons sans jamais devenir une heure civile figée.
+  final int minutesApresCoucher;
+
   const AlarmeSpirituelle({
     required this.type,
     required this.nom,
@@ -50,6 +57,7 @@ class AlarmeSpirituelle {
     this.heure = 5,
     this.minute = 0,
     this.minutesAvant = 5,
+    this.minutesApresCoucher = 0,
   });
 }
 
@@ -247,11 +255,17 @@ class AlarmPlanner {
           final dejaVus = <DateTime>{};
           for (var jour = 0; jour < horizonJours; jour++) {
             final coucher = coucherDuJour(jour, dejaVus);
-            if (coucher == null || !coucher.isAfter(maintenant)) continue;
+            if (coucher == null) continue;
+            // DÉCALAGE RÉGLABLE (v1.0.23) : l'ancre reste le coucher réel
+            // — l'utilisateur peut sonner avant (négatif) ou après
+            // (positif) ; l'occurrence reste strictement future.
+            final instant =
+                coucher.add(Duration(minutes: alarme.minutesApresCoucher));
+            if (!instant.isAfter(maintenant)) continue;
             resultats.add(AlarmePlanifiee(
               type: alarme.type,
               nom: alarme.nom,
-              instant: coucher,
+              instant: instant,
               message: alarme.message,
               vibration: alarme.vibration,
               son: alarme.son,

@@ -39,6 +39,12 @@ import '../../core/theme/app_colors.dart';
 /// Rouge de la trotteuse — même teinte que l'image de référence.
 const Color _rougeTrotteuse = Color(0xFFE53935);
 
+/// Or ACCENTUÉ du médaillon Aleph Tav — jaune doré vif et saturé, bien
+/// plus intense que l'orPastel du cadran : lisible d'un coup d'œil jour
+/// et nuit (demande utilisateur v1.0.23 : « une couleur vraiment
+/// accentuée pour qu'on puisse voir et lire facilement »).
+const Color _orAlephTav = Color(0xFFFFDE59);
+
 class HorlogeAnalogique extends StatefulWidget {
   const HorlogeAnalogique({
     super.key,
@@ -392,9 +398,16 @@ class _PeintureCadran extends CustomPainter {
     // Oméga », Apocalypse 22:13). AUCUN autre texte au centre du cadran :
     // date, période et heure retirées du médaillon (demande utilisateur
     // v1.0.15 — ces informations restent affichées autour du cadran).
+    //
+    // LISIBILITÉ (demande utilisateur v1.0.23) : le triple halo lumineux
+    // qui « évaporait » les lettres est remplacé par une ombre portée
+    // sombre et nette (effet gravé), et le fond du médaillon devient un
+    // bleu nuit PROFOND identique jour et nuit — l'ancien fond très clair
+    // (0xFFEFF6FF) noyait l'or du trait ; l'or accentué se détache
+    // désormais nettement, même réduit à 220 px sur l'écran de sonnerie.
     final rayonMedaillon = rayon * 0.34;
-    canvas.drawCircle(centre, rayonMedaillon,
-        Paint()..color = nuit ? AppColors.ardoise : AppColors.bleuCielNuit);
+    canvas.drawCircle(
+        centre, rayonMedaillon, Paint()..color = const Color(0xF20B1122));
     canvas.drawCircle(
       centre,
       rayonMedaillon,
@@ -403,10 +416,19 @@ class _PeintureCadran extends CustomPainter {
         ..strokeWidth = 1.6
         ..color = AppColors.orSolaire,
     );
+    // Anneau intérieur sombre : affirme la coupure médaillon / cadran.
+    canvas.drawCircle(
+      centre,
+      rayonMedaillon - rayon * 0.02,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = Colors.black.withValues(alpha: 0.35),
+    );
 
-    // Aleph Tav — lettres nettes dorées avec DOUBLE HALO lumineux (ombres
-    // de texte : halo rapproché intense + halo large diffus), centrées
-    // verticalement au milieu du médaillon.
+    // Aleph Tav — or ACCENTUé (trait w900), ombre sombre rapprochée qui
+    // détache la lettre du fond (l'inverse du halo qui la noyait) +
+    // micro-halo or discret pour l'ambiance lumineuse.
     final tpAlephTav = TextPainter(
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.center,
@@ -414,22 +436,19 @@ class _PeintureCadran extends CustomPainter {
     tpAlephTav.text = TextSpan(
       text: 'את',
       style: TextStyle(
-        color: AppColors.orVif,
-        fontSize: rayon * 0.285,
-        fontWeight: FontWeight.w800,
+        color: _orAlephTav,
+        fontSize: rayon * 0.30,
+        fontWeight: FontWeight.w900,
         letterSpacing: rayon * 0.012,
         shadows: [
           Shadow(
-            color: AppColors.orSolaire.withValues(alpha: 0.95),
-            blurRadius: rayon * 0.05,
+            color: Colors.black.withValues(alpha: 0.9),
+            blurRadius: rayon * 0.016,
+            offset: Offset(0, rayon * 0.008),
           ),
           Shadow(
-            color: AppColors.orSolaire.withValues(alpha: 0.55),
-            blurRadius: rayon * 0.11,
-          ),
-          Shadow(
-            color: Colors.white.withValues(alpha: 0.6),
-            blurRadius: rayon * 0.018,
+            color: _orAlephTav.withValues(alpha: 0.35),
+            blurRadius: rayon * 0.035,
           ),
         ],
       ),

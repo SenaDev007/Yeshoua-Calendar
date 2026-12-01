@@ -26,12 +26,13 @@ import 'package:flutter/services.dart';
 
 import '../ui/screens/sonnerie_screen.dart';
 
-/// Type d'alarme sonné — détermine le fond GIF et l'habillage de l'écran.
+/// Type d'alarme sonné — détermine le fond et l'habillage de l'écran.
 enum TypeSonnerie {
   matin,
   apresmidi,
   meditation,
   soir,
+  personnalisee,
   generique,
 }
 
@@ -54,15 +55,24 @@ class AlarmeSonnee {
   /// Identifiant natif → type d'alarme (mêmes identifiants que le moteur) :
   ///   11 = RHEMA du matin, 13 = RHEMA du soir (12 = préparation, retirée),
   ///   14 = prière de l'après-midi, 15 = méditation ;
-  ///   shofars (100+), rappels (400+/600+) et alarmes personnalisées
-  ///   (1000+) → écran GÉNÉRIQUE (« l'écran qui s'affiche le plus souvent »).
-  static TypeSonnerie typeDepuisId(int id) => switch (id) {
-        11 => TypeSonnerie.matin,
-        12 || 13 => TypeSonnerie.soir,
-        14 => TypeSonnerie.apresmidi,
-        15 => TypeSonnerie.meditation,
-        _ => TypeSonnerie.generique,
-      };
+  ///   shofars (100+) et rappels (400+/600+) → écran GÉNÉRIQUE ;
+  ///   alarmes PERSONNALISÉES (plage réservée à partir de 1000 =
+  ///   SettingsStore.idPersonnaliseesBase) → écran NATURE dédié — jardin
+  ///   fleuri photoréaliste animé (demande utilisateur v1.0.23 : « une
+  ///   image professionnelle, vraiment jolie à voir — la verdure, les
+  ///   fleurs, animée » ; les autres fonds restent inchangés) ;
+  ///   répétition +5 min (900000 + id) → même type que l'alarme d'origine.
+  static TypeSonnerie typeDepuisId(int id) {
+    if (id >= 900000) return typeDepuisId(id - 900000);
+    if (id >= 1000) return TypeSonnerie.personnalisee;
+    return switch (id) {
+      11 => TypeSonnerie.matin,
+      12 || 13 => TypeSonnerie.soir,
+      14 => TypeSonnerie.apresmidi,
+      15 => TypeSonnerie.meditation,
+      _ => TypeSonnerie.generique,
+    };
+  }
 
   static AlarmeSonnee depuisNatif(Map<Object?, Object?> donnees) {
     final id = (donnees['id'] as num?)?.toInt() ?? -1;

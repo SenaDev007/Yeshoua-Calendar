@@ -131,7 +131,8 @@ class HorlogeScreen extends ConsumerWidget {
                     Text(
                       etat.jourBiblique != null
                           ? 'Date biblique — '
-                              '${etat.jourBiblique!.jourDuMois} ${etat.jourBiblique!.nomMois} '
+                              '${etat.jourBiblique!.jourDuMois} '
+                              '${moisHebreuAvecNumero(etat.jourBiblique!.mois, etat.jourBiblique!.nomMois)} '
                               '(${etat.jourBiblique!.nomJourSemaine}) '
                               '— change au coucher du soleil'
                           : dateLongueFrancais(etat.maintenant),
@@ -216,7 +217,8 @@ class HorlogeScreen extends ConsumerWidget {
                   children: [
                     Text(
                       etat.jourBiblique != null
-                          ? '${etat.jourBiblique!.jourDuMois} ${etat.jourBiblique!.nomMois}'
+                          ? '${etat.jourBiblique!.jourDuMois} '
+                              '${moisHebreuAvecNumero(etat.jourBiblique!.mois, etat.jourBiblique!.nomMois)}'
                           : '—',
                       style: const TextStyle(
                         color: AppColors.ardoise,

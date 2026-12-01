@@ -171,7 +171,11 @@ class EnTeteRadialCalendrier extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        joursMois.isNotEmpty ? joursMois.first.nomMois : '',
+                        joursMois.isNotEmpty
+                            ? moisHebreuAvecNumero(
+                                mois, joursMois.first.nomMois,
+                                compact: true)
+                            : '',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.orVif,
@@ -194,8 +198,10 @@ class EnTeteRadialCalendrier extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(
-                            '${debut.jourDuMois} ${debut.nomMois} → '
-                            '${fin.jourDuMois} ${fin.nomMois}',
+                            '${debut.jourDuMois} '
+                            '${moisHebreuAvecNumero(debut.mois, debut.nomMois, compact: true)} → '
+                            '${fin.jourDuMois} '
+                            '${moisHebreuAvecNumero(fin.mois, fin.nomMois, compact: true)}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: AppColors.blanc.withValues(alpha: 0.7),

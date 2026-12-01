@@ -70,6 +70,14 @@ class AlarmePrefs {
   /// Préparation du soir : minutes avant le coucher réel (défaut 5).
   final int minutesAvant;
 
+  /// RHEMA du soir : DÉCALAGE réglable par rapport au coucher du soleil
+  /// réel (demande utilisateur v1.0.23 : « on n'arrive pas à modifier
+  /// l'heure pour l'alarme du soir »). 0 = sonne exactement au coucher
+  /// (défaut, norme biblique §7) ; positif = minutes APRÈS le coucher ;
+  /// négatif = minutes AVANT. L'ancre reste le coucher réel : l'heure
+  /// sonnée suit les saisons au lieu d'être une heure civile figée.
+  final int decalageCoucher;
+
   const AlarmePrefs({
     this.activee = true,
     this.vibration = true,
@@ -78,6 +86,7 @@ class AlarmePrefs {
     this.heure = 5,
     this.minute = 0,
     this.minutesAvant = 5,
+    this.decalageCoucher = 0,
   });
 
   AlarmePrefs copyWith({
@@ -88,6 +97,7 @@ class AlarmePrefs {
     int? heure,
     int? minute,
     int? minutesAvant,
+    int? decalageCoucher,
   }) =>
       AlarmePrefs(
         activee: activee ?? this.activee,
@@ -97,6 +107,7 @@ class AlarmePrefs {
         heure: heure ?? this.heure,
         minute: minute ?? this.minute,
         minutesAvant: minutesAvant ?? this.minutesAvant,
+        decalageCoucher: decalageCoucher ?? this.decalageCoucher,
       );
 
   Map<String, dynamic> toJson() => {
@@ -107,6 +118,7 @@ class AlarmePrefs {
         'heure': heure,
         'minute': minute,
         'minutesAvant': minutesAvant,
+        'decalageCoucher': decalageCoucher,
       };
 
   /// [heureDefaut] / [minuteDefaut] : les alarmes à heure fixe n'ont pas
@@ -123,6 +135,7 @@ class AlarmePrefs {
         heure: json['heure'] as int? ?? heureDefaut,
         minute: json['minute'] as int? ?? minuteDefaut,
         minutesAvant: json['minutesAvant'] as int? ?? 5,
+        decalageCoucher: json['decalageCoucher'] as int? ?? 0,
       );
 }
 

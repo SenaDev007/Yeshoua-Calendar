@@ -139,7 +139,9 @@ class FicheJour extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            jour.nomMois,
+                            moisHebreuAvecNumero(
+                                jour.mois, jour.nomMois,
+                                compact: true),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -376,7 +378,8 @@ class FicheJour extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              _puce('${jour.jourDuMois} ${jour.nomMois}'),
+              _puce('${jour.jourDuMois} '
+                  '${moisHebreuAvecNumero(jour.mois, jour.nomMois)}'),
               _puce('Trimestre ${jour.trimestre} — '
                   '${nomsTrimestres[jour.trimestre - 1]}'),
               _puce('Genèse 1:14'),

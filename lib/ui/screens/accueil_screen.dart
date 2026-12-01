@@ -191,7 +191,9 @@ class AccueilScreen extends ConsumerWidget {
               ),
               Text(
                 jour != null
-                    ? '${jour.jourDuMois} ${jour.nomMois} — correspond au '
+                    ? '${jour.jourDuMois} '
+                        '${moisHebreuAvecNumero(jour.mois, jour.nomMois)}'
+                        ' — correspond au '
                         // Date GREGORIENNE du jour biblique COURANT (jour.
                         // dateGregorienne) : bascule au coucher du soleil
                         // réel, exactement comme la date biblique — jamais

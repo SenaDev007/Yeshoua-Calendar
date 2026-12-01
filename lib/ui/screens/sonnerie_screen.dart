@@ -2,9 +2,11 @@
 /// l'alarme retentit, un écran bien designé s'affiche, comme le système
 /// Android le fait ».
 ///
-///   • FOND GIF du type d'alarme, au format mobile (9:19) :
+///   • FOND ANIMÉ du type d'alarme, au format mobile (9:19) :
 ///       matin → lever du soleil, après-midi → zénith, méditation →
-///       Écritures, soir → nuit, autres → cadran générique doré ;
+///       Écritures, soir → nuit, PERSONNALISÉE → jardin fleuri
+///       photoréaliste animé (WebP, v1.0.23), autres → cadran générique
+///       doré ;
 ///   • HORLOGE ANALOGIQUE FONCTIONNELLE au centre (demande utilisateur
 ///       v1.0.22) : la MÊME horloge que sur la page Horloge — cadran 24 h,
 ///       aiguilles à l'heure civile réelle, arc du cycle biblique, médaillon
@@ -66,7 +68,7 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
     super.dispose();
   }
 
-  /// Habillage selon le type : (fond GIF, libellé, icône).
+  /// Habillage selon le type : (fond animé, libellé, icône).
   (String, String, IconData) get _habillage => switch (widget.alarme.type) {
         TypeSonnerie.matin => (
           'assets/images/sonnerie-matin.gif',
@@ -87,6 +89,15 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
           'assets/images/sonnerie-soir.gif',
           'RHEMA du soir',
           Icons.nightlight_outlined,
+        ),
+        // ALARMES PERSONNALISÉES (demande utilisateur v1.0.23) : jardin
+        // fleuri PROFESSIONNEL animé (WebP photoréaliste — Ken Burns lent
+        // + pollen doré), en lieu et place de l'ancien fond générique
+        // vectoriel jugé peu gratifiant. Les autres types ne changent pas.
+        TypeSonnerie.personnalisee => (
+          'assets/images/sonnerie-personnalisee.webp',
+          'Alarme personnalisée',
+          Icons.add_alarm_outlined,
         ),
         TypeSonnerie.generique => (
           'assets/images/sonnerie-generique.gif',
@@ -305,7 +316,8 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
                   //    coucher, la date affichée ici change EN DIRECT. ──
                   if (jour != null) ...[
                     Text(
-                      '${jour.jourDuMois} ${jour.nomMois}'
+                      '${jour.jourDuMois} '
+                      '${moisHebreuAvecNumero(jour.mois, jour.nomMois)}'
                       ' · ${jour.nomJourSemaine}',
                       textAlign: TextAlign.center,
                       style: TextStyle(

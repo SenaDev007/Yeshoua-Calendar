@@ -146,6 +146,15 @@ String nomJourAfficheCourt(String nomJourMoteur, bool hebreu) {
 /// Abréviation du mois civil : « nov. » (mois 11).
 String nomMoisAbrege(int mois) => moisAbreges[(mois - 1).clamp(0, 11)];
 
+/// Nom du mois biblique AVEC SON NUMÉRO entre parenthèses (demande
+/// utilisateur v1.0.23 : « les mois sont en hébreu, il faut mettre entre
+/// parenthèses le numéro du mois — si c'est mois 2, si c'est mois 3, le
+/// numéro exact du mois »). Forme complète : « Aviv (mois 1) » — titres,
+/// accueil, horloge, sonnerie ; forme [compact] : « Aviv (1) » — cellules
+/// étroites du calendrier et en-têtes de grille.
+String moisHebreuAvecNumero(int mois, String nomMois, {bool compact = false}) =>
+    compact ? '$nomMois ($mois)' : '$nomMois (mois $mois)';
+
 /// En-têtes des grilles mensuelles (ordre du moteur : 1 = Dimanche …
 /// 7 = Samedi/Shabbat) — abrégés en français, translittérés en hébreu.
 List<String> entetesGrille(bool hebreu) => hebreu

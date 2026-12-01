@@ -398,14 +398,7 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
               alarme.type == TypeAlarme.meditation)
             _ligneHeure(context, ref, alarme, couleur),
           if (alarme.type == TypeAlarme.rhemaSoir)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 2),
-              child: Text(
-                'Ancrée au coucher du soleil réel : la norme biblique ne '
-                'fixe pas cette alarme à une heure civile.',
-                style: TextStyle(color: AppColors.grisSecondaire, fontSize: 11),
-              ),
-            ),
+            _ligneHoraireSoir(context, ref, alarme, couleur),
           if (alarme.type != TypeAlarme.rhemaSoir) const SizedBox(height: 6),
           // Message personnalisé (§8.4).
           Row(
@@ -892,6 +885,114 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
           ),
         ],
       );
+
+  // ── Ligne « Horaire du soir » RÉGLABLE (demande utilisateur v1.0.23 :
+  //    « on n'arrive pas à modifier l'heure pour l'alarme du soir ») —
+  //    l'alarme reste ancrée au coucher du soleil RÉEL (norme biblique
+  //    §7), mais un DÉCALAGE est désormais réglable : sonner plus tôt
+  //    (avant le coucher) ou plus tard (après le coucher). Le menu
+  //    propose les décalages usuels et « Heure précise… » ouvre le
+  //    sélecteur d'heure natif : l'heure choisie est convertie en
+  //    décalage par rapport au PROCHAIN coucher réel, pour que le
+  //    réglage suive les saisons au lieu d'être une heure civile figée.
+  //    La ligne « Prochain déclenchement » en bas de carte reflète le
+  //    changement en direct.
+  Widget _ligneHoraireSoir(BuildContext context, WidgetRef ref,
+          AlarmeAffichee alarme, Color couleur) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.nightlight_outlined, size: 16, color: couleur),
+              const SizedBox(width: 7),
+              const Flexible(
+                child: Text('Horaire du soir',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: AppColors.grisSecondaire, fontSize: 12)),
+              ),
+              const Spacer(),
+              Text(
+                _libelleDecalageSoir(alarme.prefs.decalageCoucher),
+                style: const TextStyle(
+                  color: AppColors.ardoise,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+              PopupMenuButton<Object>(
+                tooltip: 'Décalage par rapport au coucher du soleil',
+                onSelected: (choix) async {
+                  if (choix is int) {
+                    await ref
+                        .read(alarmsProvider.notifier)
+                        .changerDecalageSoir(alarme, choix);
+                    return;
+                  }
+                  // « Heure précise… » : le sélecteur natif, converti en
+                  // décalage par rapport au PROCHAIN coucher réel — le
+                  // réglage reste valable toute l'année (suit le coucher).
+                  final coucher = ref.read(horlogeProvider).prochainCoucher;
+                  final choisi = await showTimePicker(
+                    context: context,
+                    initialTime: coucher != null
+                        ? TimeOfDay.fromDateTime(coucher.add(Duration(
+                            minutes: alarme.prefs.decalageCoucher)))
+                        : const TimeOfDay(hour: 19, minute: 30),
+                    helpText: 'Heure du RHEMA du soir',
+                  );
+                  if (choisi == null || coucher == null) return;
+                  final decalage = ((choisi.hour * 60 + choisi.minute) -
+                          (coucher.hour * 60 + coucher.minute) +
+                          1440) %
+                      1440;
+                  // Borné à ±12 h : un DÉCALAGE du coucher du jour, pas
+                  // une heure du lendemain ambiguë.
+                  final borne = decalage > 720 ? decalage - 1440 : decalage;
+                  await ref
+                      .read(alarmsProvider.notifier)
+                      .changerDecalageSoir(alarme, borne);
+                },
+                icon: Icon(Icons.edit_outlined, size: 14, color: couleur),
+                itemBuilder: (_) => [
+                  for (final d in const [
+                    -60, -30, -20, -15, -10, 0, 10, 15, 20, 30, 45, 60,
+                  ])
+                    PopupMenuItem<Object>(value: d, child: Text(
+                        _libelleDecalageSoir(d))),
+                  const PopupMenuItem<Object>(
+                    value: 'precis',
+                    child: Text('Heure précise…'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 2),
+            child: Text(
+              'Sonnera au coucher du soleil réel de votre position — le '
+              'décalage réglé (avant ou après) suit les saisons.',
+              style: TextStyle(color: AppColors.grisSecondaire, fontSize: 11),
+            ),
+          ),
+        ],
+      );
+
+  /// Libellé du décalage du soir : « Au coucher », « Coucher +15 min »,
+  /// « Coucher −30 min », « Coucher +1 h 05 »…
+  String _libelleDecalageSoir(int d) {
+    if (d == 0) return 'Au coucher';
+    final signe = d > 0 ? '+' : '−';
+    final abs = d.abs();
+    final h = abs ~/ 60;
+    final mn = abs % 60;
+    final corps =
+        h > 0 ? '$h h ${mn.toString().padLeft(2, '0')}' : '$mn min';
+    return 'Coucher $signe$corps';
+  }
 
   // (La ligne « Avant le coucher » de l'ancienne Préparation du soir a été
   // retirée avec la carte — demande utilisateur v1.0.7.)

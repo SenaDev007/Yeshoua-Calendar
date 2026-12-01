@@ -290,6 +290,21 @@ class AlarmsController extends Notifier<AlarmsState> {
     await _replanifierArrierePlan(forcer: true);
   }
 
+  /// Change le DÉCALAGE du RHEMA du soir par rapport au coucher du soleil
+  /// réel (demande utilisateur v1.0.23 : « on n'arrive pas à modifier
+  /// l'heure pour l'alarme du soir ») — minutes après le coucher
+  /// (positif) ou avant (négatif), 0 = exactement au coucher. L'ancre
+  /// coucher reste la norme : les 7 jours planifiés suivent le nouveau
+  /// réglage dès la replanification immédiate.
+  Future<void> changerDecalageSoir(AlarmeAffichee alarme, int minutes) async {
+    final store = SettingsStore.instance;
+    final prefs = store.alarme(alarme.cle, alarme.prefs.message);
+    await store.sauvegarderAlarme(
+        alarme.cle, prefs.copyWith(decalageCoucher: minutes));
+    _rafraichirEtat();
+    await _replanifierArrierePlan(forcer: true);
+  }
+
   /// Change la vibration / le son d'une alarme (§8.4) — affichage instantané.
   Future<void> changerPreferences(AlarmeAffichee alarme,
       {bool? vibration, String? son}) async {
@@ -438,9 +453,13 @@ DateTime? prochainInstantVivant({
 }) {
   if (!prefs.activee) return null;
   if (type == TypeAlarme.rhemaSoir) {
-    return prochainCoucher != null && prochainCoucher.isAfter(maintenant)
-        ? prochainCoucher
-        : null;
+    if (prochainCoucher == null) return null;
+    // DÉCALAGE RÉGLABLE (v1.0.23) : l'occurrence affichée suit le MÊME
+    // réglage que la planification native (coucher réel + minutes
+    // réglées) et reste strictement future.
+    final instant =
+        prochainCoucher.add(Duration(minutes: prefs.decalageCoucher));
+    return instant.isAfter(maintenant) ? instant : null;
   }
   return AlarmPlanner.prochainRhemaMatin(maintenant,
       heure: prefs.heure, minute: prefs.minute);
