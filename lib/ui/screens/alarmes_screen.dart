@@ -22,9 +22,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/formatters.dart';
+import '../../services/alarme_native.dart';
 import '../../services/apercu_sonore.dart';
 import '../../services/notification_service.dart';
 import '../../services/settings_store.dart';
@@ -42,10 +44,88 @@ class AlarmesScreen extends ConsumerStatefulWidget {
 class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
   bool _exactAutorisees = true;
 
+  /// STATUT D'ARMEMENT RÉEL (v1.0.24) : les alarmes portées par le
+  /// SYSTÈME Android (persistance native) — affichées pour prouver à
+  /// l'utilisateur que ses alarmes sonneront application fermée.
+  List<Map<Object?, Object?>> _armeesNatives = const [];
+
   @override
   void initState() {
     super.initState();
     _exactAutorisees = NotificationService.instance.exactAlarmsAutorisees;
+    _chargerStatutNatif();
+  }
+
+  Future<void> _chargerStatutNatif() async {
+    final liste = await AlarmeNative.statut();
+    if (!mounted) return;
+    setState(() => _armeesNatives = liste);
+  }
+
+  /// Libellé du statut d'armement — nombre d'alarmes portées par le
+  /// système + prochaine sonnerie (occurrence quotidienne recalculée).
+  String get _statutArmement {
+    if (_armeesNatives.isEmpty) {
+      return 'Aucune alarme armée par le système — activez une alarme, '
+          'puis vérifiez les réglages du fabricant.';
+    }
+    final prochaine = _prochaineArmee();
+    final quand = prochaine == null
+        ? ''
+        : ' — prochaine : ${heureCivilFormat(prochaine)}';
+    return '${_armeesNatives.length} alarme(s) armée(s) par le système '
+        'Android$quand — même application fermée.';
+  }
+
+  /// Prochaine alarme armée : pour les quotidiennes, la prochaine
+  /// occurrence (l'epoch persisté est dans le passé après la sonnerie) ;
+  /// pour les ponctuelles, leur instant si futur.
+  DateTime? _prochaineArmee() {
+    DateTime? retenue;
+    final maintenant = DateTime.now();
+    for (final e in _armeesNatives) {
+      final rep = (e['repHeure'] as num?)?.toInt() ?? -1;
+      DateTime? c;
+      if (rep >= 0) {
+        final mn = (e['repMinute'] as num?)?.toInt() ?? 0;
+        c = DateTime(
+            maintenant.year, maintenant.month, maintenant.day, rep, mn);
+        if (!c.isAfter(maintenant)) c = c.add(const Duration(days: 1));
+      } else {
+        final epoch = (e['epochMs'] as num?)?.toInt() ?? 0;
+        if (epoch > 0) {
+          final d = DateTime.fromMillisecondsSinceEpoch(epoch);
+          if (d.isAfter(maintenant)) c = d;
+        }
+      }
+      if (c != null && (retenue == null || c.isBefore(retenue))) retenue = c;
+    }
+    return retenue;
+  }
+
+  /// TEST RÉEL (v1.0.24) — arme une VRAIE alarme setAlarmClock dans 30 s :
+  /// l'utilisateur ferme l'application (et peut verrouiller l'écran) et
+  /// vérifie qu'elle sonne toute seule, exactement comme le réveil du
+  /// téléphone — preuve que la chaîne native fonctionne sur SON appareil.
+  Future<void> _testAlarmeReelle(BuildContext context) async {
+    final cible = DateTime.now().add(const Duration(seconds: 30));
+    await AlarmeNative.planifier(
+      id: 899999,
+      titre: 'Test d\u2019alarme réelle',
+      corps: 'Cette alarme a sonné application FERMÉE — la chaîne native '
+          'fonctionne sur ce téléphone. Shalom !',
+      son: 'shofar',
+      mode: AlarmeNative.modeAlarme,
+      instant: cible,
+    );
+    await _chargerStatutNatif();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+          'Alarme armée pour ${heureCivilFormat(cible)} — FERMEZ maintenant '
+          'l\u2019application (verrouillez même l\u2019écran) : elle doit '
+          'sonner toute seule, comme le réveil du téléphone.'),
+    ));
   }
 
   @override
@@ -153,6 +233,104 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
                   ),
                 ),
               ],
+            ],
+          ),
+        ),
+        // ── FIABILITÉ DES ALARMES (v1.0.24) — demande utilisateur : « ça
+        //    ne sonne que si l'application est ouverte ». Les alarmes sont
+        //    armées PAR LE SYSTÈME Android (setAlarmClock — l'API des vrais
+        //    réveils), réarmées chaque nuit par le code natif et reprises
+        //    au redémarrage du téléphone : l'application ne doit PAS rester
+        //    ouverte. Sur certaines marques le téléphone ANNULE tout au
+        //    balayage des récents (force-stop) — le remède est visible ici.
+        CarteCeleste(
+          enfant: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _armeesNatives.isEmpty
+                        ? Icons.report_problem_outlined
+                        : Icons.verified_outlined,
+                    size: 17,
+                    color: _armeesNatives.isEmpty
+                        ? AppColors.orFonce
+                        : AppColors.bleuCiel,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Fiabilité des alarmes',
+                      style: TextStyle(
+                        color: AppColors.ardoise,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Rafraîchir le statut',
+                    icon: const Icon(Icons.refresh, size: 18),
+                    onPressed: _chargerStatutNatif,
+                  ),
+                ],
+              ),
+              Text(
+                _statutArmement,
+                style: TextStyle(
+                  color: _armeesNatives.isEmpty
+                      ? AppColors.orFonce
+                      : AppColors.grisSecondaire,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Les alarmes sonnent comme le réveil du téléphone : armées '
+                'par Android lui-même, même application fermée et écran '
+                'verrouillé. Si une alarme reste muette, votre marque '
+                '(Xiaomi, Honor, Samsung, Oppo…) force l\u2019arrêt de '
+                'l\u2019application au balayage des récents — autorisez '
+                'alors le « Démarrage automatique » et la batterie « Sans '
+                'restriction » ci-dessous.',
+                style: TextStyle(
+                  color: AppColors.grisSecondaire.withValues(alpha: 0.9),
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.settings_suggest_outlined,
+                        size: 15),
+                    label: const Text('Démarrage auto / batterie'),
+                    onPressed: () async {
+                      await AlarmeNative.ouvrirReglagesOem();
+                      try {
+                        final batterie = await Permission
+                            .ignoreBatteryOptimizations.status;
+                        if (!batterie.isGranted) {
+                          await Permission.ignoreBatteryOptimizations
+                              .request();
+                        }
+                      } catch (_) {
+                        // Appareil sans gestion d'optimisation : rien.
+                      }
+                    },
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.alarm_on, size: 15),
+                    label: const Text('Test réel dans 30 s'),
+                    onPressed: () => _testAlarmeReelle(context),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

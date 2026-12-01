@@ -156,7 +156,15 @@ void main() {
     // Les alarmes spirituelles sont visibles et réglables — la carte
     // « Préparation du soir » a été SUPPRIMÉE (demande utilisateur), les
     // cartes de l'après-midi (Mincha) et de la MÉDITATION des Écritures
-    // sont ajoutées (demande utilisateur v1.0.12).
+    // sont ajoutées (demande utilisateur v1.0.12). La carte « Fiabilité
+    // des alarmes » (v1.0.24) précède les cartes d'alarmes : défilement
+    // ancré jusqu'à la première carte (liste paresseuse).
+    for (var i = 0;
+        i < 8 && find.text('RHEMA du matin').evaluate().isEmpty;
+        i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
     expect(find.text('RHEMA du matin'), findsWidgets);
     expect(find.text('Préparation du soir'), findsNothing);
 

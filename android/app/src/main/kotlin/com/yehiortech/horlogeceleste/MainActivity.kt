@@ -1,8 +1,10 @@
 package com.yehiortech.horlogeceleste
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import com.yehiortech.horlogeceleste.alarme.AlarmeScheduler
 import com.yehiortech.horlogeceleste.alarme.AlarmeSonnerieService
@@ -156,9 +158,112 @@ class MainActivity : FlutterActivity() {
                             resultat.success(false)
                         }
                     }
+                    "statutAlarmes" -> {
+                        // STATUT D'ARMEMENT RÉEL (v1.0.24) : la liste des
+                        // alarmes que le SYSTÈME porte (persistance native) —
+                        // affichée côté Dart pour que l'utilisateur voie que
+                        // ses alarmes sonneront même application fermée.
+                        try {
+                            val liste = AlarmeScheduler.alarmesPersistees(this)
+                            resultat.success(liste.map { entree ->
+                                mapOf(
+                                    "id" to entree.optInt("id"),
+                                    "titre" to entree.optString("titre", ""),
+                                    "epochMs" to entree.optLong("epoch", 0L),
+                                    "mode" to entree.optString(
+                                        "mode", AlarmeScheduler.MODE_ALARME),
+                                    "repHeure" to entree.optInt("rep_heure", -1),
+                                    "repMinute" to entree.optInt("rep_minute", 0),
+                                )
+                            })
+                        } catch (_: Exception) {
+                            resultat.success(emptyList<Map<String, Any?>>())
+                        }
+                    }
+                    "ouvrirReglagesOem" -> {
+                        try {
+                            resultat.success(ouvrirReglagesOem())
+                        } catch (_: Exception) {
+                            resultat.success(false)
+                        }
+                    }
                     else -> resultat.notImplemented()
                 }
             }
+    }
+
+    /** FIABILITÉ CONSTRUCTEUR (v1.0.24) — la cause n°1 des « alarmes qui ne
+     *  sonnent que l'application ouverte » : les surcouches des fabricants
+     *  (Xiaomi MIUI, Oppo/Realme/OnePlus ColorOS, Vivo FuntouchOS, Huawei/
+     *  Honor EMUI-MagicOS, Samsung) FORCENT L'ARRÊT de l'application au
+     *  balayage des récents et BLOQUENT alors broadcasts et AlarmManager —
+     *  l'app Horloge du constructeur, elle, est en liste blanche. Le remède
+     *  côté utilisateur : autoriser le DÉMARRAGE AUTOMATIQUE (+ batterie
+     *  « sans restriction ») pour Horloge Céleste. Cette méthode ouvre la
+     *  page exacte de la surcouche — premier intent qui répond, sinon la
+     *  page système de l'application en repli universel. */
+    private fun ouvrirReglagesOem(): Boolean {
+        val fabricant = listOf(
+            Build.MANUFACTURER, Build.BRAND, Build.DEVICE,
+        ).joinToString(" ").lowercase()
+        val cibles = mutableListOf<Pair<String, String>>()
+        if (fabricant.contains("xiaomi") || fabricant.contains("redmi") ||
+            fabricant.contains("poco")
+        ) {
+            cibles += "com.miui.securitycenter" to
+                "com.miui.permcenter.autostart.AutoStartManagementActivity"
+        }
+        if (fabricant.contains("oppo") || fabricant.contains("realme") ||
+            fabricant.contains("oneplus")
+        ) {
+            cibles += "com.coloros.safecenter" to
+                "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+            cibles += "com.heytap.safecenter" to
+                "com.heytap.safecenter.permission.startup.StartupAppListActivity"
+            cibles += "com.oppo.safe" to
+                "com.oppo.safe.permission.startup.StartupAppListActivity"
+        }
+        if (fabricant.contains("vivo")) {
+            cibles += "com.vivo.permissionmanager" to
+                "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+        }
+        if (fabricant.contains("huawei") || fabricant.contains("honor")) {
+            cibles += "com.huawei.systemmanager" to
+                "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+            cibles += "com.huawei.systemmanager" to
+                "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"
+        }
+        if (fabricant.contains("samsung")) {
+            cibles += "com.samsung.android.sm" to
+                "com.samsung.android.sm.ui.battery.BatteryActivity"
+            cibles += "com.samsung.android.lox" to
+                "com.samsung.android.lox.autorun.UnmonitoredAppsActivity"
+        }
+        for ((paquet, classe) in cibles) {
+            try {
+                startActivity(
+                    Intent()
+                        .setClassName(paquet, classe)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return true
+            } catch (_: Exception) {
+                // Surcouche absente / nom changé : essaie la cible suivante.
+            }
+        }
+        // Repli universel : page système de l'application (batterie,
+        // notifications… l'utilisateur y trouve « Batterie » puis
+        // « Sans restriction »).
+        return try {
+            startActivity(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS.let {
+                    Intent(it, Uri.parse("package:$packageName"))
+                }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

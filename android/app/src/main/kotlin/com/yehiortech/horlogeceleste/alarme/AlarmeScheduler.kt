@@ -189,6 +189,12 @@ object AlarmeScheduler {
         return c.timeInMillis
     }
 
+    /** Liste PUBLIQUE des alarmes persistées — statut d'armement réel
+     *  affiché côté Dart (carte « Fiabilité des alarmes », v1.0.24) :
+     *  l'utilisateur VOIT combien d'alarmes le système porte et quand la
+     *  prochaine sonnera, même application fermée. */
+    fun alarmesPersistees(context: Context): List<JSONObject> = lireListe(context)
+
     // ── Persistance JSON (SharedPreferences) ────────────────────────────
 
     private fun prefs(context: Context) =

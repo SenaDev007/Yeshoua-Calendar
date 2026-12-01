@@ -66,7 +66,38 @@ class AlarmeNative {
     try {
       await _canal.invokeMethod('annulerToutAlarmes');
     } catch (_) {
-      // Silencieux.
+      // Silencieux — même règle que planifier.
+    }
+  }
+
+  /// STATUT D'ARMEMENT RÉEL (v1.0.24) : la liste des alarmes que le
+  /// SYSTÈME porte (persistance native) — chaque entrée porte
+  /// (id, titre, epochMs, mode, repHeure, repMinute). Vide si le canal
+  /// est indisponible (tests) ou si rien n'est armé : la carte
+  /// « Fiabilité des alarmes » de la page Alarmes l'affiche pour que
+  /// l'utilisateur voie que ses alarmes sonneront application fermée.
+  static Future<List<Map<Object?, Object?>>> statut() async {
+    try {
+      final liste = await _canal.invokeListMethod<Object?>('statutAlarmes');
+      return (liste ?? const [])
+          .map((e) => Map<Object?, Object?>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Ouvre la page « Démarrage automatique » de la surcouche constructeur
+  /// (Xiaomi MIUI, Oppo/Realme/OnePlus, Vivo, Huawei/Honor, Samsung) ou,
+  /// en repli, la page système de l'application — c'est LE réglage qui
+  /// empêche le téléphone de forcer l'arrêt de l'app (et d'annuler ses
+  /// alarmes) au balayage des récents. Retourne false si rien n'a pu
+  /// s'ouvrir (appareil non couvert).
+  static Future<bool> ouvrirReglagesOem() async {
+    try {
+      return await _canal.invokeMethod<bool>('ouvrirReglagesOem') ?? false;
+    } catch (_) {
+      return false;
     }
   }
 }
