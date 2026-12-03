@@ -24,6 +24,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 
@@ -31,6 +32,7 @@ class AlarmeSonnerieService : Service() {
 
     private var lecteur: MediaPlayer? = null
     private var vibreur: Vibrator? = null
+    private var veilleur: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private val arreter = Runnable { stoppeTout() }
@@ -123,16 +125,47 @@ class AlarmeSonnerieService : Service() {
             startForeground(ID_NOTIFICATION, notification)
         }
 
+        // ── Une sonnerie DÉJÀ EN COURS (deux alarmes quasi simultanées,
+        //    principal + filet d'une autre alarme) est coupée — une seule
+        //    boucle sonore à la fois, jamais deux lecteurs empilés. ──
+        try {
+            lecteur?.stop()
+            lecteur?.release()
+        } catch (_: Exception) {
+            // Lecteur déjà libéré.
+        }
+        lecteur = null
+
         // ── Son en boucle sur le flux ALARM (volume du réveil) ──
         if (son != "silence") {
             try {
                 val ressources = resources
                 val idBrut = ressources.getIdentifier(son, "raw", packageName)
                 if (idBrut != 0) {
-                    lecteur = MediaPlayer.create(this, idBrut)?.apply {
-                        isLooping = true
-                        start()
-                    }
+                    // FLUX ALARM EXPLICITE (v1.0.25) : MediaPlayer.create
+                    // sans attributs joue sur STREAM_MUSIC (volume média) —
+                    // un volume média à zéro rendait l'alarme MUE. Les
+                    // attributs USAGE_ALARM la rattachent au volume du
+                    // RÉVEIL, comme un réveil-matin natif.
+                    val lecteurNeuf = MediaPlayer()
+                    lecteurNeuf.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(
+                                AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    val descripteur = ressources.openRawResourceFd(idBrut)
+                    lecteurNeuf.setDataSource(
+                        descripteur.fileDescriptor,
+                        descripteur.startOffset,
+                        descripteur.length,
+                    )
+                    descripteur.close()
+                    lecteurNeuf.isLooping = true
+                    lecteurNeuf.prepare()
+                    lecteurNeuf.start()
+                    lecteur = lecteurNeuf
                 }
             } catch (_: Exception) {
                 // Ressource absente / lecteur refusé : la vibration reste.
@@ -159,6 +192,19 @@ class AlarmeSonnerieService : Service() {
 
         // ── Sécurité : arrêt automatique après 5 minutes ──
         handler.postDelayed(arreter, DUREE_MAX_MS)
+
+        // ── CPU ÉVEILLÉ pendant toute la sonnerie (v1.0.25) : le son en
+        // boucle et la vibration continuent même si le système rendort le
+        // reste de l'appareil (Doze) — relâché à l'arrêt (stoppeTout).
+        try {
+            veilleur = (getSystemService(Context.POWER_SERVICE)
+                as PowerManager).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "HorlogeCeleste:Sonnerie",
+            )
+            veilleur?.acquire(DUREE_MAX_MS + 30_000L)
+        } catch (_: Exception) {
+            // Appareil sans wakelock disponible : le son continue quand même.
+        }
         return START_NOT_STICKY
     }
 
@@ -177,6 +223,12 @@ class AlarmeSonnerieService : Service() {
             // Pas de vibreur.
         }
         vibreur = null
+        try {
+            veilleur?.release()
+        } catch (_: Exception) {
+            // Déjà relâché par le délai de sécurité.
+        }
+        veilleur = null
         if (Build.VERSION.SDK_INT >= 29) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {

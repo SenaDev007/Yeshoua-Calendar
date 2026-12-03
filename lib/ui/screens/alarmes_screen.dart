@@ -44,10 +44,12 @@ class AlarmesScreen extends ConsumerStatefulWidget {
 class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
   bool _exactAutorisees = true;
 
-  /// STATUT D'ARMEMENT RÉEL (v1.0.24) : les alarmes portées par le
-  /// SYSTÈME Android (persistance native) — affichées pour prouver à
-  /// l'utilisateur que ses alarmes sonneront application fermée.
-  List<Map<Object?, Object?>> _armeesNatives = const [];
+  /// STATUT D'ARMEMENT RÉEL (v1.0.24, enrichi v1.0.25) : les alarmes
+  /// portées par le SYSTÈME Android (persistance native) PLUS le
+  /// diagnostic système (nextAlarmClock réel + exemption batterie) —
+  /// affichés pour prouver à l'utilisateur que ses alarmes sonneront
+  /// application fermée, ou pour lui montrer précisément ce qui bloque.
+  StatutAlarmesNatives _statut = const StatutAlarmesNatives(alarmes: []);
 
   @override
   void initState() {
@@ -57,15 +59,15 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
   }
 
   Future<void> _chargerStatutNatif() async {
-    final liste = await AlarmeNative.statut();
+    final statut = await AlarmeNative.statutDetaille();
     if (!mounted) return;
-    setState(() => _armeesNatives = liste);
+    setState(() => _statut = statut);
   }
 
   /// Libellé du statut d'armement — nombre d'alarmes portées par le
   /// système + prochaine sonnerie (occurrence quotidienne recalculée).
   String get _statutArmement {
-    if (_armeesNatives.isEmpty) {
+    if (_statut.alarmes.isEmpty) {
       return 'Aucune alarme armée par le système — activez une alarme, '
           'puis vérifiez les réglages du fabricant.';
     }
@@ -73,7 +75,7 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
     final quand = prochaine == null
         ? ''
         : ' — prochaine : ${heureCivilFormat(prochaine)}';
-    return '${_armeesNatives.length} alarme(s) armée(s) par le système '
+    return '${_statut.alarmes.length} alarme(s) armée(s) par le système '
         'Android$quand — même application fermée.';
   }
 
@@ -83,7 +85,7 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
   DateTime? _prochaineArmee() {
     DateTime? retenue;
     final maintenant = DateTime.now();
-    for (final e in _armeesNatives) {
+    for (final e in _statut.alarmes) {
       final rep = (e['repHeure'] as num?)?.toInt() ?? -1;
       DateTime? c;
       if (rep >= 0) {
@@ -101,6 +103,106 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
       if (c != null && (retenue == null || c.isBefore(retenue))) retenue = c;
     }
     return retenue;
+  }
+
+  /// CONFIRMATION SYSTÈME (v1.0.25) — diagnostic HONNÊTE en deux lignes :
+  ///   1. BATTERIE : exemption d'optimisation réelle (PowerManager) — la
+  ///      cause n°1 des alarmes tuées par les surcouches constructeur ;
+  ///   2. SYSTÈME : la prochaine alarme « horloge » que AlarmManager porte
+  ///      réellement (nextAlarmClock) — si le système n'en porte AUCUNE,
+  ///      le téléphone a annulé les alarmes armées (force-stop au balayage)
+  ///      et l'utilisateur doit autoriser le démarrage automatique.
+  Widget _ligneDiagnostic() {
+    final lignes = <Widget>[
+      Row(
+        children: [
+          Icon(
+            _statut.batterieExemptee
+                ? Icons.battery_charging_full_outlined
+                : Icons.battery_alert_outlined,
+            size: 14,
+            color: _statut.batterieExemptee
+                ? const Color(0xFF2E7D32)
+                : AppColors.orFonce,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _statut.batterieExemptee
+                  ? 'Batterie : exemptée de l\'optimisation — alarmes '
+                      'protégées du « nettoyage » du téléphone.'
+                  : 'Batterie : RESTREINTE — les alarmes peuvent être '
+                      'bloquées. Touchez « Démarrage auto / batterie » '
+                      'ci-dessous puis acceptez l\'exemption.',
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.3,
+                color: _statut.batterieExemptee
+                    ? AppColors.grisSecondaire
+                    : AppColors.orFonce,
+                fontWeight: _statut.batterieExemptee
+                    ? FontWeight.w400
+                    : FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ];
+
+    if (_statut.alarmes.isNotEmpty) {
+      String texte;
+      Color couleur;
+      IconData icone;
+      final systemeMs = _statut.prochainSystemeMs;
+      final attendue = _prochaineArmee();
+      if (systemeMs <= 0) {
+        // Le SYSTÈME ne porte rien : alarmes annulées par la surcouche.
+        texte = 'Le système Android ne porte AUCUNE alarme — le téléphone a '
+            'annulé les alarmes armées (balayage force-stop). Autorisez '
+            'le « Démarrage auto » ci-dessous, puis réactivez une alarme '
+            'et évitez de balayer l\'application des récents (utilisez '
+            'plutôt le bouton Accueil).';
+        couleur = AppColors.orFonce;
+        icone = Icons.report_problem_outlined;
+      } else if (attendue != null &&
+          (systemeMs - attendue.millisecondsSinceEpoch).abs() <=
+              const Duration(minutes: 3).inMilliseconds) {
+        texte = 'Confirmée par le système Android — prochaine sonnerie '
+            '${heureCivilFormat(attendue)}, même application fermée et '
+            'écran verrouillé.';
+        couleur = const Color(0xFF2E7D32);
+        icone = Icons.check_circle_outline;
+      } else {
+        texte = 'Le système porte sa prochaine alarme à '
+            '${heureCivilFormat(DateTime.fromMillisecondsSinceEpoch(systemeMs))} '
+            '(elle peut appartenir à une autre application).';
+        couleur = AppColors.grisSecondaire;
+        icone = Icons.info_outline;
+      }
+      lignes.add(const SizedBox(height: 6));
+      lignes.add(Row(
+        children: [
+          Icon(icone, size: 14, color: couleur),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              texte,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.3,
+                color: couleur,
+                fontWeight: systemeMs <= 0 ? FontWeight.w700 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+      ));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: lignes,
+    );
   }
 
   /// TEST RÉEL (v1.0.24) — arme une VRAIE alarme setAlarmClock dans 30 s :
@@ -250,11 +352,11 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
               Row(
                 children: [
                   Icon(
-                    _armeesNatives.isEmpty
+                    _statut.alarmes.isEmpty
                         ? Icons.report_problem_outlined
                         : Icons.verified_outlined,
                     size: 17,
-                    color: _armeesNatives.isEmpty
+                    color: _statut.alarmes.isEmpty
                         ? AppColors.orFonce
                         : AppColors.bleuCiel,
                   ),
@@ -279,13 +381,18 @@ class _AlarmesScreenState extends ConsumerState<AlarmesScreen> {
               Text(
                 _statutArmement,
                 style: TextStyle(
-                  color: _armeesNatives.isEmpty
+                  color: _statut.alarmes.isEmpty
                       ? AppColors.orFonce
                       : AppColors.grisSecondaire,
                   fontWeight: FontWeight.w700,
                   fontSize: 12.5,
                 ),
               ),
+              const SizedBox(height: 8),
+              // CONFIRMATION SYSTÈME RÉELLE (v1.0.25) : batterie + prochaine
+              // alarme effectivement portée par AlarmManager — diagnostic
+              // honnête au lieu de la seule persistance.
+              _ligneDiagnostic(),
               const SizedBox(height: 6),
               Text(
                 'Les alarmes sonnent comme le réveil du téléphone : armées '

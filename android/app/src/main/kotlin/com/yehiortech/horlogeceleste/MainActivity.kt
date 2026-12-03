@@ -1,9 +1,12 @@
 package com.yehiortech.horlogeceleste
 
+import android.app.AlarmManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import com.yehiortech.horlogeceleste.alarme.AlarmeScheduler
@@ -159,25 +162,52 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "statutAlarmes" -> {
-                        // STATUT D'ARMEMENT RÉEL (v1.0.24) : la liste des
-                        // alarmes que le SYSTÈME porte (persistance native) —
-                        // affichée côté Dart pour que l'utilisateur voie que
-                        // ses alarmes sonneront même application fermée.
+                        // STATUT D'ARMEMENT RÉEL (v1.0.24, enrichi v1.0.25) :
+                        // la liste des alarmes portées par le SYSTÈME
+                        // (persistance native) PLUS l'état RÉEL du téléphone :
+                        //   • prochainSystemeMs = prochaine alarme « horloge »
+                        //     que AlarmManager porte TOUTES applications
+                        //     confondues (nextAlarmClock) — si -1, le système
+                        //     ne porte AUCUNE alarme : les surcouches ont
+                        //     annulé les alarmes armées (force-stop) ;
+                        //   • batterieExemptee = exemption d'optimisation de
+                        //     batterie — la cause n°1 des alarmes tuées.
+                        // L'utilisateur VOIT le diagnostic honnête sur la
+                        // carte « Fiabilité des alarmes ».
                         try {
                             val liste = AlarmeScheduler.alarmesPersistees(this)
-                            resultat.success(liste.map { entree ->
-                                mapOf(
-                                    "id" to entree.optInt("id"),
-                                    "titre" to entree.optString("titre", ""),
-                                    "epochMs" to entree.optLong("epoch", 0L),
-                                    "mode" to entree.optString(
-                                        "mode", AlarmeScheduler.MODE_ALARME),
-                                    "repHeure" to entree.optInt("rep_heure", -1),
-                                    "repMinute" to entree.optInt("rep_minute", 0),
+                            val gestionnaireAlarmes = getSystemService(
+                                Context.ALARM_SERVICE) as AlarmManager
+                            val prochainSysteme =
+                                gestionnaireAlarmes.nextAlarmClock?.triggerTime
+                                    ?: -1L
+                            val gestionnaireEnergie = getSystemService(
+                                Context.POWER_SERVICE) as PowerManager
+                            val batterieExemptee =
+                                gestionnaireEnergie.isIgnoringBatteryOptimizations(
+                                    packageName,
                                 )
-                            })
+                            resultat.success(mapOf(
+                                "alarmes" to liste.map { entree ->
+                                    mapOf(
+                                        "id" to entree.optInt("id"),
+                                        "titre" to entree.optString("titre", ""),
+                                        "epochMs" to entree.optLong("epoch", 0L),
+                                        "mode" to entree.optString(
+                                            "mode", AlarmeScheduler.MODE_ALARME),
+                                        "repHeure" to entree.optInt("rep_heure", -1),
+                                        "repMinute" to entree.optInt("rep_minute", 0),
+                                    )
+                                },
+                                "prochainSystemeMs" to prochainSysteme,
+                                "batterieExemptee" to batterieExemptee,
+                            ))
                         } catch (_: Exception) {
-                            resultat.success(emptyList<Map<String, Any?>>())
+                            resultat.success(mapOf<String, Any?>(
+                                "alarmes" to emptyList<Map<String, Any?>>(),
+                                "prochainSystemeMs" to -1L,
+                                "batterieExemptee" to true,
+                            ))
                         }
                     }
                     "ouvrirReglagesOem" -> {

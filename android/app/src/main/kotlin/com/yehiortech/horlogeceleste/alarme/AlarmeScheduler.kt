@@ -37,6 +37,15 @@ object AlarmeScheduler {
     const val MODE_ALARME = "alarme" // setAlarmClock + service de sonnerie plein écran
     const val MODE_RAPPEL = "rappel" // notification sonore simple
 
+    // FILET DE SÉCURITÉ (v1.0.25) : chaque alarme du mode « alarme » est
+    // armée DEUX FOIS — setAlarmClock (API réveil) PUIS setExactAndAllowWhileIdle
+    // 45 s plus tard sur un SECOND PendingIntent (code 500000+id). Si une
+    // surcouche annule ou avale la première, la seconde sonne quand même ;
+    // si les DEUX arrivent, le récepteur déduit le doublon (fenêtre 90 s).
+    const val FENETRE_DEDUP_MS = 90_000L
+    private const val BASE_SECOURS = 500000
+    private const val SECOURS_DELAI_MS = 45_000L
+
     /** Planifie (ou replanifie) une alarme. Si [repetitionHeure] est
      *  fournie, l'alarme est QUOTIDIENNE : l'écran de sonnerie la réarme
      *  lui-même pour le lendemain — indépendant de toute ouverture d'app. */
@@ -83,6 +92,29 @@ object AlarmeScheduler {
                         AlarmManager.AlarmClockInfo(epochMs, affichage),
                         operation,
                     )
+                    // FILET DE SÉCURITÉ (v1.0.25) : seconde alarme exacte
+                    // 45 s après la principale — si une surcouche annule
+                    // celle-ci (balayage, « nettoyage », limite d'alarmes),
+                    // le filet sonne quand même. Doublon déduit par le
+                    // récepteur si les deux arrivent.
+                    try {
+                        gestionnaire.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP,
+                            epochMs + SECOURS_DELAI_MS,
+                            secours(context, id, intention),
+                        )
+                    } catch (_: Exception) {
+                        // Alarmes exactes refusées : repli fenêtre 2 min.
+                        try {
+                            gestionnaire.setWindow(
+                                AlarmManager.RTC_WAKEUP,
+                                epochMs + SECOURS_DELAI_MS, 120_000L,
+                                secours(context, id, intention),
+                            )
+                        } catch (_: Exception) {
+                            // Système verrouillé : la principale suffit.
+                        }
+                    }
                 }
                 else -> {
                     // Rappels : alarme exacte simple (inexacte si refusée).
@@ -113,20 +145,48 @@ object AlarmeScheduler {
         )
     }
 
-    /** Annule une alarme planifiée (pending + persistance). */
+    /** PendingIntent du FILET DE SÉCURITÉ — même intention, second code
+     *  (BASE_SECOURS + id) : deux déclenchements distincts du récepteur. */
+    private fun secours(context: Context, id: Int, intention: Intent): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, BASE_SECOURS + id, intention,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    /** HORODATAGE du dernier déclenchement réel d'une alarme — le
+     *  récepteur déduit les DOUBLONS (principale + filet de sécurité
+     *  arrivant tous les deux) sans jamais couper une alarme distincte. */
+    fun derniereSonnerie(context: Context, id: Int): Long =
+        prefs(context).getLong("derniere_sonnerie_$id", 0L)
+
+    fun marquerSonnerie(context: Context, id: Int) {
+        prefs(context).edit()
+            .putLong("derniere_sonnerie_$id", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Annule une alarme planifiée (pendings principal + filet + persistance). */
     fun annuler(context: Context, id: Int) {
         val gestionnaire =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intention = Intent(context, AlarmeReceiver::class.java)
-        val operation = PendingIntent.getBroadcast(
-            context, id, intention,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-        )
-        if (operation != null) gestionnaire.cancel(operation)
+        annulerOperation(context, gestionnaire, id)
+        annulerOperation(context, gestionnaire, BASE_SECOURS + id)
         ecrireListe(
             context,
             lireListe(context).filterNot { it.optInt("id") == id },
         )
+    }
+
+    private fun annulerOperation(
+        context: Context,
+        gestionnaire: AlarmManager,
+        code: Int,
+    ) {
+        val operation = PendingIntent.getBroadcast(
+            context, code, Intent(context, AlarmeReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (operation != null) gestionnaire.cancel(operation)
     }
 
     /** Annule TOUTES les alarmes natives (reprogrammation complète Dart). */
@@ -134,13 +194,9 @@ object AlarmeScheduler {
         val gestionnaire =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (entree in lireListe(context)) {
-            val operation = PendingIntent.getBroadcast(
-                context,
-                entree.optInt("id"),
-                Intent(context, AlarmeReceiver::class.java),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-            )
-            if (operation != null) gestionnaire.cancel(operation)
+            val id = entree.optInt("id")
+            annulerOperation(context, gestionnaire, id)
+            annulerOperation(context, gestionnaire, BASE_SECOURS + id)
         }
         ecrireListe(context, emptyList())
     }
@@ -151,27 +207,34 @@ object AlarmeScheduler {
     fun rearmAll(context: Context) {
         val maintenant = System.currentTimeMillis()
         for (entree in lireListe(context)) {
-            val id = entree.optInt("id")
-            if (id == 0) continue
-            val repetitionHeure = entree.optInt("rep_heure", -1)
-            val cible: Long = if (repetitionHeure >= 0) {
-                prochaineOccurrence(
-                    repetitionHeure, entree.optInt("rep_minute", 0), maintenant)
-            } else {
-                entree.optLong("epoch", 0L)
+            // UNE entrée corrompue (JSON, ID 0, OEM verrouillé) ne doit
+            // JAMAIS annuler le réarmement des AUTRES (v1.0.25) — au boot,
+            // chaque alarme doit repartir indépendamment.
+            try {
+                val id = entree.optInt("id")
+                if (id == 0) continue
+                val repetitionHeure = entree.optInt("rep_heure", -1)
+                val cible: Long = if (repetitionHeure >= 0) {
+                    prochaineOccurrence(
+                        repetitionHeure, entree.optInt("rep_minute", 0), maintenant)
+                } else {
+                    entree.optLong("epoch", 0L)
+                }
+                if (cible <= maintenant) continue
+                planifier(
+                    context,
+                    id,
+                    entree.optString("titre", "Alarme"),
+                    entree.optString("corps", ""),
+                    entree.optString("son", "shofar"),
+                    cible,
+                    entree.optString("mode", MODE_ALARME),
+                    if (repetitionHeure >= 0) repetitionHeure else null,
+                    if (repetitionHeure >= 0) entree.optInt("rep_minute", 0) else null,
+                )
+            } catch (_: Exception) {
+                // Entrée suivante.
             }
-            if (cible <= maintenant) continue
-            planifier(
-                context,
-                id,
-                entree.optString("titre", "Alarme"),
-                entree.optString("corps", ""),
-                entree.optString("son", "shofar"),
-                cible,
-                entree.optString("mode", MODE_ALARME),
-                if (repetitionHeure >= 0) repetitionHeure else null,
-                if (repetitionHeure >= 0) entree.optInt("rep_minute", 0) else null,
-            )
         }
     }
 

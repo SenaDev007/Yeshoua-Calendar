@@ -70,20 +70,34 @@ class AlarmeNative {
     }
   }
 
-  /// STATUT D'ARMEMENT RÉEL (v1.0.24) : la liste des alarmes que le
-  /// SYSTÈME porte (persistance native) — chaque entrée porte
-  /// (id, titre, epochMs, mode, repHeure, repMinute). Vide si le canal
-  /// est indisponible (tests) ou si rien n'est armé : la carte
-  /// « Fiabilité des alarmes » de la page Alarmes l'affiche pour que
-  /// l'utilisateur voie que ses alarmes sonneront application fermée.
-  static Future<List<Map<Object?, Object?>>> statut() async {
+  /// STATUT D'ARMEMENT RÉEL (v1.0.24, enrichi v1.0.25) : l'état VRAI des
+  /// alarmes natives tel que le téléphone le porte —
+  ///   • alarmes : liste persistée native (id, titre, epochMs, mode,
+  ///     repHeure, repMinute) ;
+  ///   • prochainSystemeMs : prochaine alarme « horloge » réellement portée
+  ///     par AlarmManager (nextAlarmClock, toutes applications confondues) —
+  ///     -1 si le système ne porte AUCUNE alarme (surcouche ayant annulé
+  ///     les alarmes armées au force-stop) ;
+  ///   • batterieExemptee : exemption d'optimisation de batterie — la
+  ///     cause n°1 des alarmes bloquées (Xiaomi, Oppo, Samsung…).
+  /// La carte « Fiabilité des alarmes » de la page Alarmes affiche ce
+  /// diagnostic honnête : persistance + confirmation système + batterie.
+  static Future<StatutAlarmesNatives> statutDetaille() async {
     try {
-      final liste = await _canal.invokeListMethod<Object?>('statutAlarmes');
-      return (liste ?? const [])
-          .map((e) => Map<Object?, Object?>.from(e as Map))
-          .toList();
+      final reponse =
+          await _canal.invokeMapMethod<Object?, Object?>('statutAlarmes');
+      if (reponse == null) return const StatutAlarmesNatives.vide();
+      final liste = (reponse['alarmes'] as List?) ?? const [];
+      return StatutAlarmesNatives(
+        alarmes: liste
+            .map((e) => Map<Object?, Object?>.from(e as Map))
+            .toList(),
+        prochainSystemeMs: (reponse['prochainSystemeMs'] as num?)?.toInt() ?? -1,
+        batterieExemptee: reponse['batterieExemptee'] as bool? ?? true,
+      );
     } catch (_) {
-      return const [];
+      // Canal indisponible (tests, web) : statut vide, jamais d'exception.
+      return const StatutAlarmesNatives.vide();
     }
   }
 
@@ -100,4 +114,35 @@ class AlarmeNative {
       return false;
     }
   }
+}
+
+/// Diagnostic RÉEL des alarmes natives (v1.0.25) — renvoyé par le code
+/// Kotlin : persistance des alarmes armées + état système AlarmManager +
+/// exemption de batterie. Voir [AlarmeNative.statutDetaille].
+class StatutAlarmesNatives {
+  /// Alarmes armées (persistance native) : id, titre, epochMs, mode,
+  /// repHeure, repMinute.
+  final List<Map<Object?, Object?>> alarmes;
+
+  /// Prochaine alarme « horloge » réellement portée par le SYSTÈME
+  /// (AlarmManager.nextAlarmClock, toutes applications confondues) ;
+  /// -1 si le système n'en porte AUCUNE (alarmes annulées par la
+  /// surcouche au force-stop — c'est l'avertissement clé de la carte
+  /// « Fiabilité des alarmes »).
+  final int prochainSystemeMs;
+
+  /// Exemption d'optimisation de batterie accordée (cause n°1 des alarmes
+  /// bloquées sur Xiaomi / Oppo / Samsung / Honor…).
+  final bool batterieExemptee;
+
+  const StatutAlarmesNatives({
+    required this.alarmes,
+    this.prochainSystemeMs = -1,
+    this.batterieExemptee = true,
+  });
+
+  const StatutAlarmesNatives.vide()
+      : alarmes = const [],
+        prochainSystemeMs = -1,
+        batterieExemptee = true;
 }
