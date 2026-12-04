@@ -35,6 +35,12 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preparerEcranAlarme(intent)
+        // DÉCLENCHEUR PRINCIPAL v1.0.26 : l'alarme setAlarmClock ouvre CETTE
+        // activity directement (schéma de l'horloge Google) — app fermée,
+        // téléphone verrouillé : le système lance le processus, allume
+        // l'écran et affiche ici au-dessus du verrouillage. Le traitement
+        // (dédup, réarmement, service de sonnerie) part de l'activity.
+        traiterDeclenchementAlarme(intent)
     }
 
     /** DEMANDE UTILISATEUR v1.0.18 : « lorsque le téléphone est verrouillé,
@@ -65,6 +71,81 @@ class MainActivity : FlutterActivity() {
         // La sonnerie peut durer jusqu'à 5 minutes : l'écran reste allumé
         // tant que l'écran de sonnerie est devant — drapeau retiré à l'arrêt.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** ⭐ TRAITEMENT DU DÉCLENCHEMENT D'ALARME (v1.0.26) — l'ancien flux
+     *  passait par un BROADCAST d'arrière-plan (AlarmeReceiver), que les
+     *  surcouches des constructeurs (Xiaomi MIUI, Infinix/Tecno, Oppo,
+     *  Honor…) étouffent pour toute application « non autorisée » : rien
+     *  ne sonnait application fermée. Ici le déclencheur principal
+     *  setAlarmClock ouvre DIRECTEMENT cette activity — chemin privilégié
+     *  des vrais réveils, jamais bloqué — et TOUT part d'ici :
+     *   1. DÉDUP : si le filet de sécurité (broadcast +45 s) a déjà sonné
+     *      pour cette alarme (fenêtre 5 min), ne rien refaire ;
+     *   2. RÉARMEMENT : quotidienne → lendemain, ponctuelle → retirée
+     *      (AlarmeScheduler.apresDeclenchement — hors Flutter) ;
+     *   3. SONNERIE : AlarmeSonnerieService démarré depuis une activity AU
+     *      PREMIER PLAN — aucune restriction de service d'arrière-plan ne
+     *      s'applique : son flux ALARM en boucle + vibration.
+     *  Une intent PÉRIMÉE (processus relancé par le système longtemps après
+     *  la sonnerie des 5 minutes) est réarmée mais ne sonne JAMAIS — pas
+     *  de sonnerie fantôme en rouvrant l'application. */
+    private fun traiterDeclenchementAlarme(intention: Intent?) {
+        if (intention?.action != AlarmeScheduler.ACTION_DECLENCHER) return
+        val mode = intention.getStringExtra(AlarmeScheduler.EXTRA_MODE)
+        if (mode != AlarmeScheduler.MODE_ALARME) return
+        val id = intention.getIntExtra(AlarmeScheduler.EXTRA_ID, -1)
+        if (id < 0) return
+        val titre = intention.getStringExtra(AlarmeScheduler.EXTRA_TITRE)
+            ?: "Alarme spirituelle"
+        val corps = intention.getStringExtra(AlarmeScheduler.EXTRA_CORPS) ?: ""
+        val son = intention.getStringExtra(AlarmeScheduler.EXTRA_SON) ?: "shofar"
+        val repetitionHeure =
+            intention.getIntExtra(AlarmeScheduler.EXTRA_REPETITION_HEURE, -1)
+        val repetitionMinute =
+            intention.getIntExtra(AlarmeScheduler.EXTRA_REPETITION_MINUTE, -1)
+        val cible = intention.getLongExtra(
+            AlarmeScheduler.EXTRA_HORODATAGE_CIBLE, 0L)
+
+        // PÉRIMÉE : l'instant cible date de plus de 6 minutes (la sonnerie
+        // dure au plus 5) — processus relancé bien après : réarmement seul.
+        val maintenant = System.currentTimeMillis()
+        val perimee = cible > 0 && maintenant - cible > 6 * 60_000L
+
+        // DÉDUP : le filet de sécurité (broadcast +45 s) a déjà sonné pour
+        // cette alarme — ne rien refaire (ni sonnerie ni double réarmement).
+        if (!perimee &&
+            maintenant - AlarmeScheduler.derniereSonnerie(this, id) <
+            AlarmeScheduler.FENETRE_DEDUP_MS
+        ) {
+            return
+        }
+
+        // RÉARMEMENT / RETRAIT — même intent périmée : le lendemain est
+        // armé dans tous les cas (hors Flutter, indépendant de l'app).
+        AlarmeScheduler.apresDeclenchement(
+            this, id, titre, corps, son, mode,
+            repetitionHeure, repetitionMinute,
+        )
+        if (perimee) return
+        AlarmeScheduler.marquerSonnerie(this, id)
+
+        // SONNERIE — service de premier plan démarré depuis une activity
+        // VIVANTE : toujours autorisé, même Android 12+/14+ (les
+        // restrictions FGS ne visent que les démarrages d'arrière-plan).
+        val sonnerie = Intent(this, AlarmeSonnerieService::class.java)
+            .putExtra(AlarmeScheduler.EXTRA_ID, id)
+            .putExtra(AlarmeScheduler.EXTRA_TITRE, titre)
+            .putExtra(AlarmeScheduler.EXTRA_CORPS, corps)
+            .putExtra(AlarmeScheduler.EXTRA_SON, son)
+        try {
+            startForegroundService(sonnerie)
+        } catch (_: Exception) {
+            // Service refusé (cas extrême) : le filet de sécurité (+45 s)
+            // exécutera son propre chemin (service ou notification plein
+            // écran sonore) — l'écran est déjà affiché au-dessus du
+            // verrouillage, la poussée Flutter ouvre l'écran de sonnerie.
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -299,12 +380,14 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // App DÉJÀ OUVERTE (donc écran allumé) : la notification plein écran
-        // relance l'activité (launchMode singleTop) — l'alarme fraîche est
-        // poussée immédiatement à Flutter, qui affiche l'écran de sonnerie
-        // dessiné. Les drapeaux verrouillage/écran sont (re)posés ici aussi
-        // pour couvrir la sonnerie suivante.
+        // DÉCLENCHEUR PRINCIPAL v1.0.26 : app DÉJÀ OUVERTE (donc écran
+        // allumé) — l'alarme setAlarmClock relance l'activity (launchMode
+        // singleTop) : traitement complet depuis l'activity (dédup,
+        // réarmement, service de sonnerie), drapeaux verrouillage/écran
+        // (re)posés, puis poussée immédiate à Flutter qui affiche l'écran
+        // de sonnerie dessiné pour CE type.
         preparerEcranAlarme(intent)
+        traiterDeclenchementAlarme(intent)
         val alarme = alarmeCourante()
         if (alarme != null) {
             canalSonnerieDart?.invokeMethod("alarmeDeclenchee", alarme)
@@ -327,7 +410,13 @@ class MainActivity : FlutterActivity() {
             "corps" to intention.getStringExtra(AlarmeScheduler.EXTRA_CORPS),
             "son" to intention.getStringExtra(AlarmeScheduler.EXTRA_SON),
             "horodatage" to intention.getLongExtra(
-                AlarmeSonnerieService.EXTRA_HORODATAGE, 0L,
+                AlarmeSonnerieService.EXTRA_HORODATAGE,
+                // Déclencheur principal v1.0.26 : l'horodatage de l'activity
+                // est l'INSTANT CIBLE de l'alarme — la fraîcheur (≤ 2 min)
+                // de l'écran de sonnerie se base dessus.
+                intention.getLongExtra(
+                    AlarmeScheduler.EXTRA_HORODATAGE_CIBLE, 0L,
+                ),
             ),
         )
     }

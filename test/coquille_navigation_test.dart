@@ -157,8 +157,9 @@ void main() {
     // « Préparation du soir » a été SUPPRIMÉE (demande utilisateur), les
     // cartes de l'après-midi (Mincha) et de la MÉDITATION des Écritures
     // sont ajoutées (demande utilisateur v1.0.12). La carte « Fiabilité
-    // des alarmes » (v1.0.24) précède les cartes d'alarmes : défilement
-    // ancré jusqu'à la première carte (liste paresseuse).
+    // des alarmes » (v1.0.24) a été SUPPRIMÉE à son tour (demande
+    // utilisateur v1.0.26 — jugée inutile) : défilement ancré jusqu'à la
+    // première carte (liste paresseuse).
     for (var i = 0;
         i < 8 && find.text('RHEMA du matin').evaluate().isEmpty;
         i++) {

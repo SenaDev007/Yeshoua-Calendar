@@ -1,5 +1,12 @@
-/// ⭐ RÉCEPTEUR D'ALARME — déclenché par AlarmManager (setAlarmClock pour
-/// les alarmes, setExactAndAllowWhileIdle pour les rappels) :
+/// ⭐ RÉCEPTEUR D'ALARME — FILET DE SÉCURITÉ (v1.0.26) : depuis que le
+/// déclencheur principal setAlarmClock ouvre DIRECTEMENT MainActivity
+/// (schéma de l'horloge Google — les surcouches des constructeurs ne
+/// bloquent pas ce chemin, alors qu'elles étouffent les broadcasts
+/// d'arrière-plan), ce récepteur n'est armé QUE 45 s après la principale
+/// (setExactAndAllowWhileIdle) : si l'activity n'a pas pu se lancer
+/// (surcouche extrême), il sonne à son tour via le service de sonnerie ou
+/// la notification plein écran sonore ; si la principale a déjà sonné, la
+/// marque de sonnerie (fenêtre 5 min) déduit le doublon. Modes :
 ///   • mode « alarme »  → démarre le service de sonnerie AU PREMIER PLAN
 ///     (plein écran + boucle sonore sur le flux ALARM + vibration) ;
 ///   • mode « rappel »  → affiche directement la notification sonore du
@@ -72,28 +79,16 @@ class AlarmeReceiver : BroadcastReceiver() {
         AlarmeScheduler.marquerSonnerie(context, id)
 
         // Alarme QUOTIDIENNE : réarmement immédiat pour le lendemain —
-        // indépendant de toute ouverture de l'application. JAMAIS FAILLIBLE
-        // (v1.0.25) : un échec ici (limite d'alarmes OEM, JSON…) ne doit
-        // JAMAIS empêcher la sonnerie en cours — l'ancienne version laissait
-        // l'exception remonter et TOUT le déclenchement mourait (cause n°1
-        // des alarmes muettes même broadcast reçu).
-        try {
-            if (repetitionHeure >= 0) {
-                AlarmeScheduler.planifier(
-                    context, id, titre, corps, son,
-                    AlarmeScheduler.prochaineOccurrence(
-                        repetitionHeure, repetitionMinute,
-                        System.currentTimeMillis()),
-                    mode, repetitionHeure, repetitionMinute,
-                )
-            } else {
-                // Ponctuelle : sonnée — retirée de la persistance.
-                AlarmeScheduler.annuler(context, id)
-            }
-        } catch (_: Exception) {
-            // Sonnerie d'abord — le réarmement sera refait par la
-            // replanification suivante (ouverture, boot, changement de jour).
-        }
+        // indépendant de toute ouverture de l'application, logique partagée
+        // avec l'activity (v1.0.26). JAMAIS FAILLIBLE : un échec ici (limite
+        // d'alarmes OEM, JSON…) ne doit JAMAIS empêcher la sonnerie en cours
+        // — l'ancienne version laissait l'exception remonter et TOUT le
+        // déclenchement mourait (cause n°1 des alarmes muettes même
+        // broadcast reçu).
+        AlarmeScheduler.apresDeclenchement(
+            context, id, titre, corps, son, mode,
+            repetitionHeure, repetitionMinute,
+        )
 
         when (mode) {
             AlarmeScheduler.MODE_ALARME -> {
