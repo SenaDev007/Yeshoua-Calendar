@@ -68,27 +68,53 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
     super.dispose();
   }
 
-  /// Habillage selon le type : (fond animé, libellé, icône).
-  (String, String, IconData) get _habillage => switch (widget.alarme.type) {
+  /// Habillage selon le type : (fond, libellé, icône, animation Ken
+  /// Burns). Les GIF intégrés restent animés nativement ; les PHOTOS
+  /// (Shabbat, fêtes, coucher du soleil — v1.0.27, demande utilisateur :
+  /// « ces images-là en arrière-plan animées » + « un GIF vraiment
+  /// personnalisé au coucher du soleil, une image professionnelle »)
+  /// reçoivent une animation Ken Burns lente et majestueuse.
+  (String, String, IconData, bool) get _habillage => switch (widget.alarme.type) {
         TypeSonnerie.matin => (
           'assets/images/sonnerie-matin.gif',
           'RHEMA du matin',
           Icons.wb_sunny_outlined,
+          false,
         ),
         TypeSonnerie.apresmidi => (
           'assets/images/sonnerie-apresmidi.gif',
           'Prière de l\u2019après-midi — Mincha',
           Icons.light_mode_outlined,
+          false,
         ),
         TypeSonnerie.meditation => (
           'assets/images/sonnerie-meditation.gif',
           'Méditation des Écritures',
           Icons.self_improvement,
+          false,
         ),
+        // COUCHER DU SOLEIL — image professionnelle générée sur mesure
+        // (v1.0.27) : l'ancien GIF générique était jugé peu gratifiant.
         TypeSonnerie.soir => (
-          'assets/images/sonnerie-soir.gif',
+          'assets/images/sonnerie-coucher.png',
           'RHEMA du soir',
           Icons.nightlight_outlined,
+          true,
+        ),
+        // SHABBAT — la photo intégrée de l'utilisateur, animée Ken Burns.
+        TypeSonnerie.shabbat => (
+          'assets/images/fetes/photos/shabbat.jpg',
+          'Shabbat — entrée au coucher du soleil',
+          Icons.auto_awesome_outlined,
+          true,
+        ),
+        // FÊTE DE L'ALLIANCE — la photo de LA fête concernée (Pessah,
+        // Souccot, Shavouot…), animée Ken Burns.
+        TypeSonnerie.fete => (
+          _imageFete(widget.alarme.titre),
+          _libelleFete,
+          Icons.celebration_outlined,
+          true,
         ),
         // ALARMES PERSONNALISÉES (demande utilisateur v1.0.23) : jardin
         // fleuri PROFESSIONNEL animé (WebP photoréaliste — Ken Burns lent
@@ -98,13 +124,71 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
           'assets/images/sonnerie-personnalisee.webp',
           'Alarme personnalisée',
           Icons.add_alarm_outlined,
+          false,
         ),
         TypeSonnerie.generique => (
           'assets/images/sonnerie-generique.gif',
           'Alarme spirituelle',
           Icons.notifications_active,
+          false,
         ),
       };
+
+  /// Libellé de la fête — titre natif « Shofar — entrée de <Fête> »
+  /// élagué du préfixe pour le badge de l'écran.
+  String get _libelleFete {
+    final t = widget.alarme.titre;
+    for (final prefixe in const [
+      'Shofar — entrée de ',
+      'Shofar — entrée d\u2019',
+      'Shofar — entrée du ',
+    ]) {
+      if (t.startsWith(prefixe)) return t.substring(prefixe.length);
+    }
+    return t;
+  }
+
+  /// Photo de LA fête concernée (photos intégrées à la demande de
+  /// l'utilisateur) — le titre natif contient le nom de la fête.
+  String _imageFete(String titre) {
+    final bas = titre.toLowerCase();
+    if (bas.contains('pessah') ||
+        bas.contains('pâque') ||
+        bas.contains('paque') ||
+        bas.contains('matsot') ||
+        bas.contains('pains')) {
+      return 'assets/images/fetes/photos/pessah.jpg';
+    }
+    if (bas.contains('shavouot') ||
+        bas.contains('semaines') ||
+        bas.contains('pentec')) {
+      return 'assets/images/fetes/photos/shavouot.jpg';
+    }
+    if (bas.contains('souccot') || bas.contains('taberna')) {
+      return 'assets/images/fetes/photos/souccot.jpg';
+    }
+    if (bas.contains('kippour')) {
+      return 'assets/images/fetes/photos/yom_kippour.jpg';
+    }
+    if (bas.contains('teroua') ||
+        bas.contains('trompette') ||
+        bas.contains('tête de l') ||
+        bas.contains('tete de l') ||
+        bas.contains('rosh')) {
+      return 'assets/images/fetes/photos/tete_annee.jpg';
+    }
+    if (bas.contains('reshit') ||
+        bas.contains('katzir') ||
+        bas.contains('prémices') ||
+        bas.contains('premices') ||
+        bas.contains('moisson')) {
+      return 'assets/images/fetes/photos/reshit_katzir.jpg';
+    }
+    if (bas.contains('shemini') || bas.contains('atzeret')) {
+      return 'assets/images/fetes/photos/shemini_atzeret.jpg';
+    }
+    return 'assets/images/fetes/photos/tete_annee.jpg';
+  }
 
   Future<void> _arreter() async {
     await SonnerieLiaison.instance.arreter();
@@ -151,7 +235,7 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
     final settings = ref.watch(settingsProvider);
     final maintenant = etat.maintenant;
     final jour = etat.jourBiblique;
-    final (gif, libelle, icone) = _habillage;
+    final (fond, libelle, icone, kenBurns) = _habillage;
 
     // ── Même logique que l'écran Horloge : période (nuit/jour) + dernier
     //    coucher réel (origine du cadran biblique 24 h de l'horloge).
@@ -177,12 +261,18 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // ── Fond animé du type d'alarme (format mobile) ──
-            Image.asset(
-              gif,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-            ),
+            // ── Fond animé du type d'alarme : GIF intégré (matin,
+            //    après-midi, méditation, personnalisée, générique) ou
+            //    PHOTO animée Ken Burns (Shabbat, fête, coucher du
+            //    soleil — v1.0.27, demande utilisateur) ──
+            if (kenBurns)
+              _KenBurns(image: fond)
+            else
+              Image.asset(
+                fond,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
             // ── Voile sombre : lisibilité des textes blancs ──
             DecoratedBox(
               decoration: BoxDecoration(
@@ -432,8 +522,7 @@ class _SonnerieScreenState extends ConsumerState<SonnerieScreen>
   }
 
   /// Badge supérieur : « ALARME EN COURS » + ondes qui vibrent.
-  Widget _badge() {
-    return AnimatedBuilder(
+  Widget _badge() {    return AnimatedBuilder(
       animation: _pulsation,
       builder: (context, enfant) {
         final p = _pulsation.value;
@@ -658,6 +747,65 @@ class _GlissiereArretState extends State<_GlissiereArret> {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// ⭐ FOND ANIMÉ « KEN BURNS » (v1.0.27) — la photo de la solennité
+/// (Shabbat, fête de l'Alliance) ou du coucher du soleil professionnel
+/// glisse et zoome TRÈS lentement : une image réellement animée, digne
+/// d'un écran de réveil — sans GIF (demande utilisateur : « ces images-là
+/// en arrière-plan animées » ; « une image professionnelle » pour le
+/// coucher du soleil). Zoom 1,08 → 1,18 + dérive diagonale douce, en
+/// boucle inversée — les débords (≥ 3 %) rendent la translation invisible.
+class _KenBurns extends StatefulWidget {
+  const _KenBurns({required this.image});
+
+  final String image;
+
+  @override
+  State<_KenBurns> createState() => _KenBurnsState();
+}
+
+class _KenBurnsState extends State<_KenBurns>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controleur = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 22),
+  )..repeat(reverse: true);
+
+  late final Animation<double> _zoom = Tween<double>(begin: 1.08, end: 1.18)
+      .animate(CurvedAnimation(parent: _controleur, curve: Curves.easeInOut));
+  late final Animation<double> _deriveX = Tween<double>(begin: -0.03, end: 0.03)
+      .animate(CurvedAnimation(parent: _controleur, curve: Curves.easeInOut));
+  late final Animation<double> _deriveY = Tween<double>(begin: -0.02, end: 0.02)
+      .animate(CurvedAnimation(parent: _controleur, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _controleur.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controleur,
+      builder: (context, enfant) {
+        return Transform.scale(
+          scale: _zoom.value,
+          child: FractionalTranslation(
+            translation: Offset(_deriveX.value, _deriveY.value),
+            child: enfant,
+          ),
+        );
+      },
+      child: Image.asset(
+        widget.image,
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        gaplessPlayback: true,
       ),
     );
   }

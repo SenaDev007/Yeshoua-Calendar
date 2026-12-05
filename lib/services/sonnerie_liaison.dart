@@ -32,6 +32,8 @@ enum TypeSonnerie {
   apresmidi,
   meditation,
   soir,
+  shabbat,
+  fete,
   personnalisee,
   generique,
 }
@@ -76,12 +78,25 @@ class AlarmeSonnee {
 
   static AlarmeSonnee depuisNatif(Map<Object?, Object?> donnees) {
     final id = (donnees['id'] as num?)?.toInt() ?? -1;
+    final titre = (donnees['titre'] as String?)?.isNotEmpty == true
+        ? donnees['titre'] as String
+        : 'Alarme spirituelle';
+    // SOLENNITÉS (v1.0.27 — demande utilisateur) : les shofars
+    // (100-399) ouvrent l'écran DE LEUR solennité — Shabbat ou fête —
+    // avec un fond animé dédié (les photos intégrées). Le TITRE natif
+    // porte le type (« Shofar — entrée du Shabbat » / « entrée de
+    // <Fête> ») ; l'identifiant seul ne suffit pas à les distinguer.
+    var type = typeDepuisId(id);
+    if (id >= 100 && id < 400) {
+      final bas = titre.toLowerCase();
+      type = (bas.contains('shabbat') || bas.contains('sabbat'))
+          ? TypeSonnerie.shabbat
+          : TypeSonnerie.fete;
+    }
     return AlarmeSonnee(
       id: id,
-      type: typeDepuisId(id),
-      titre: (donnees['titre'] as String?)?.isNotEmpty == true
-          ? donnees['titre'] as String
-          : 'Alarme spirituelle',
+      type: type,
+      titre: titre,
       corps: donnees['corps'] as String? ?? '',
       son: donnees['son'] as String? ?? 'shofar',
     );

@@ -11,7 +11,7 @@ publish_to: 'none'
 # l'horloge analogique fonctionnelle sur l'écran de sonnerie (à la place
 # de l'icône Lucide superposée), l'icône Lucide réduite et remontée près
 # du badge, et le texte+flèche (non-bouton) pour arrêter.
-version: 1.0.26+27
+version: 1.0.27+28
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -89,6 +89,7 @@ flutter:
     - assets/images/sonnerie-soir.gif
     - assets/images/sonnerie-generique.gif
     - assets/images/sonnerie-personnalisee.webp
+    - assets/images/sonnerie-coucher.png
     - assets/images/cadran-biblique-fond.png
     - assets/images/fetes/
     - assets/images/fetes/photos/

@@ -39,6 +39,23 @@
                 android:value="Horloge-reveil : sonnerie plein ecran des alarmes spirituelles declenchees par setAlarmClock" />
         </service>
 
+        <!-- SENTINELLE (v1.0.27) : service de premier plan PERMANENT tant
+             qu'une alarme est armée — maintient le processus hors de l'état
+             « arrêtée » (stopped state) : les surcouches constructeurs
+             (MIUI, XOS/HiOS, ColorOS, EMUI…) ne forcent PAS l'arrêt d'une
+             app portant une notification de premier plan, donc les
+             PendingIntent du déclencheur ACTIVITY et du filet broadcast
+             restent VALIDES et les alarmes sonnent application fermée.
+             Justification spécialUse : horloge-réveil (gardien d'alarmes). -->
+        <service
+            android:name=".alarme.AlarmeSentinelleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Horloge-reveil : gardien des alarmes armees (notification permanente) pour que le systeme ne force jamais l'arret de l'application" />
+        </service>
+
         <!-- Récepteur d'alarme : lance la sonnerie (mode alarme) ou la
              notification sonore (mode rappel) ; réarme les quotidiennes. -->
         <receiver

@@ -114,6 +114,43 @@ class AlarmeNative {
       return false;
     }
   }
+
+  /// SOLENNITÉS (v1.0.27) — demande utilisateur : « Shabbat et les autres
+  /// fêtes de l'Alliance doivent primer sur l'alarme ordinaire ». Pousse
+  /// au natif les intervalles [entrée, sortie) en millisecondes des
+  /// Shabbats et fêtes à venir (EvenementShofar) : toute alarme ORDINAIRE
+  /// (identifiants < 100) déclenchant DANS un intervalle fait silence —
+  /// le shofar de la solennité sonne à sa place.
+  static Future<void> definirExclusions(
+    List<({DateTime entree, DateTime sortie})> solennites,
+  ) async {
+    try {
+      await _canal.invokeMethod('definirExclusions', {
+        'intervalles': solennites
+            .map((s) => [
+                  s.entree.millisecondsSinceEpoch,
+                  s.sortie.millisecondsSinceEpoch,
+                ])
+            .toList(),
+      });
+    } catch (_) {
+      // Canal indisponible (tests, web) : silencieux — les alarmes
+      // ordinaires sonneront normalement jusqu'à la prochaine poussée.
+    }
+  }
+
+  /// SENTINELLE (v1.0.27) : après chaque reprogrammation — le service de
+  /// premier plan gardien des alarmes est (re)démarré ou actualisé : le
+  /// processus reste vivant et hors de l'état « arrêtée » tant que des
+  /// alarmes sont armées (bouclier contre le force-stop des surcouches).
+  static Future<void> sentinelleActualiser() async {
+    try {
+      await _canal.invokeMethod('sentinelleActualiser');
+    } catch (_) {
+      // Canal indisponible : silencieux — le natif actualise aussi la
+      // sentinelle à chaque déclenchement et à chaque boot.
+    }
+  }
 }
 
 /// Diagnostic RÉEL des alarmes natives (v1.0.25) — renvoyé par le code

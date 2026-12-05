@@ -13,6 +13,7 @@ library;
 
 import 'package:horloge_celeste_engine/horloge_celeste_engine.dart';
 
+import 'alarme_native.dart';
 import 'notification_service.dart';
 import 'settings_store.dart';
 
@@ -153,6 +154,28 @@ class PrayerAlarmEngine {
       ),
     ];
 
+    // ── SOLENNITÉS (v1.0.27) — demande utilisateur : « Shabbat et les
+    //    autres fêtes de l'Alliance doivent primer sur l'alarme
+    //    ordinaire : l'ordinaire fait silence et c'est la sonnerie de
+    //    cette fête-là, de ce Shabbat, qui retentit ». Les événements du
+    //    calendrier biblique (coucher d'ENTRÉE → coucher de SORTIE)
+    //    deviennent des intervalles de silence ; les alarmes du soir qui
+    //    tombent dedans ne sont simplement pas armées ici, et les
+    //    quotidiennes qui y tombent sont silenciées au déclenchement par
+    //    le natif — le shofar de la solennité sonne à leur place.
+    final evenements = <EvenementShofar>[];
+    try {
+      evenements.addAll(adapter.prochainsEvenementsShofar(maintenant));
+    } catch (_) {
+      // Calendrier indisponible : AUCUNE exclusion — les alarmes
+      // ordinaires sonnent normalement (jamais de silence accidentel).
+    }
+    final solennites = evenements
+        .map((e) => (entree: e.entree, sortie: e.sortie))
+        .toList();
+    bool dansSolennite(DateTime instant) => solennites.any(
+        (s) => !instant.isBefore(s.entree) && instant.isBefore(s.sortie));
+
     final plan = AlarmPlanner.planifier(
       adapter: adapter,
       alarmes: alarmes,
@@ -197,6 +220,10 @@ class PrayerAlarmEngine {
             minute: p.minute,
           );
         } else {
+          // SOLENNITÉ (v1.0.27) : le soir d'un Shabbat ou d'une fête —
+          // RHEMA du soir et préparation font silence, le shofar de
+          // l'entrée sonne à leur place (l'alarme n'est pas armée).
+          if (dansSolennite(a.instant)) continue;
           await NotificationService.instance.planifierOneShot(
             id: a.id,
             titre: a.nom,
@@ -220,8 +247,8 @@ class PrayerAlarmEngine {
     // du soleil réel + rappels J-7 / J-3 / J-24 h (jalons du moteur).
     // Toujours sonné au shofar (§18) — un confort de plus : en cas
     // d'imprévu (année indisponible), les RHEMA restent planifiés.
+    // [evenements] est déjà chargé plus haut (intervales de solennités).
     try {
-      final evenements = adapter.prochainsEvenementsShofar(maintenant);
       final shofars = AlarmPlanner.planifierShofar(
         evenements: evenements,
         maintenant: maintenant,
@@ -293,6 +320,15 @@ class PrayerAlarmEngine {
         // Une alarme personnalisée en échec ne bloque pas les autres.
       }
     }
+
+    // ── SOLENNITÉS + SENTINELLE (v1.0.27) : les intervalles de silence
+    //    Shabbat/fêtes sont poussés au natif, puis le gardien de premier
+    //    plan est actualisé — le processus reste VIVANT et hors de l'état
+    //    « arrêtée » tant que des alarmes sont armées : ses PendingIntent
+    //    (déclencheur ACTIVITY + filet broadcast) restent valides et les
+    //    alarmes sonnent même application fermée, téléphone verrouillé.
+    await AlarmeNative.definirExclusions(solennites);
+    await AlarmeNative.sentinelleActualiser();
 
     _derniereProgrammation = maintenant;
     _dernierePositionUtilisee = position.libelle;

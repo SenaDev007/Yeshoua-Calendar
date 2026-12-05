@@ -90,6 +90,12 @@ class AlarmeReceiver : BroadcastReceiver() {
             repetitionHeure, repetitionMinute,
         )
 
+        // SOLENNITÉ (v1.0.27) : Shabbat / fête en cours — l'alarme
+        // ordinaire fait silence au profit du shofar (réarmement déjà
+        // fait par apresDeclenchement ; le déclencheur principal fait le
+        // même contrôle de son côté).
+        if (AlarmeScheduler.estSilencieuse(context, id, maintenant)) return
+
         when (mode) {
             AlarmeScheduler.MODE_ALARME -> {
                 val sonnerie = Intent(context, AlarmeSonnerieService::class.java)

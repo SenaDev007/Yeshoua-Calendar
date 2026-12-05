@@ -16,7 +16,13 @@ class AlarmeBootReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             "android.intent.action.QUICKBOOT_POWERON",
-            -> AlarmeScheduler.rearmAll(context)
+            -> {
+                AlarmeScheduler.rearmAll(context)
+                // SENTINELLE (v1.0.27) : dès le boot, le gardien de premier
+                // plan redémarre — le processus reste vivant et hors de
+                // l'état « arrêtée » tant que des alarmes sont armées.
+                AlarmeSentinelleService.actualiser(context)
+            }
         }
     }
 }

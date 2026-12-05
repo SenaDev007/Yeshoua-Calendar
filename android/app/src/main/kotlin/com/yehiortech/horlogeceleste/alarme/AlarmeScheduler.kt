@@ -315,6 +315,11 @@ object AlarmeScheduler {
             // Sonnerie d'abord — le réarmement sera refait par la
             // replanification suivante (ouverture, boot, changement de jour).
         }
+        // SENTINELLE (v1.0.27) : le processus vient de vivre un
+        // déclenchement — notification actualisée (prochaine alarme) et
+        // service relancé au premier plan : le processus reste hors de
+        // l'état « arrêtée », ses PendingIntent restent valides.
+        AlarmeSentinelleService.actualiser(context)
     }
 
     /** REPRISE (redémarrage du téléphone / mise à jour de l'app) :
@@ -371,6 +376,79 @@ object AlarmeScheduler {
     /** Liste PUBLIQUE des alarmes persistées — état d'armement réel
      *  renvoyé au canal « statutAlarmes » (diagnostic côté Dart). */
     fun alarmesPersistees(context: Context): List<JSONObject> = lireListe(context)
+
+    // ── SOLENNITÉS (v1.0.27) — demande utilisateur : « Shabbat et les
+    //    autres fêtes de l'Alliance doivent PRIMER sur l'alarme ordinaire :
+    //    l'ordinaire fait silence et c'est la sonnerie de la fête qui
+    //    retentit ». Intervalles [entrée, sortie) en millisecondes,
+    //    poussés par Dart à chaque reprogrammation depuis les événements
+    //    du calendrier biblique (EvenementShofar.entree / .sortie — du
+    //    coucher d'ENTRÉE au coucher de SORTIE). Au déclenchement d'une
+    //    alarme ORDINAIRE (identifiants < 100 : RHEMA du matin /
+    //    après-midi / méditation / soir + horizons 30-56), si l'instant
+    //    tombe dans un intervalle : ELLE FAIT SILENCE — le shofar de la
+    //    solennité sonne à sa place. Shofars (100+), rappels (400+/600+)
+    //    et alarmes personnalisées (1000+) ne sont JAMAIS silenciés.
+    private const val CLE_EXCLUSIONS = "exclusions"
+
+    /** Définit la liste des intervalles de solennités (remplace). */
+    fun definirExclusions(context: Context, intervalles: List<Pair<Long, Long>>) {
+        val tableau = JSONArray()
+        for ((debut, fin) in intervalles) {
+            tableau.put(JSONArray().put(debut).put(fin))
+        }
+        prefs(context).edit()
+            .putString(CLE_EXCLUSIONS, tableau.toString()).apply()
+    }
+
+    /** VRAI si cette alarme ORDINAIRE tombe DANS une solennité en cours
+     *  (Shabbat / fête de l'Alliance) : elle fait silence au profit du
+     *  shofar — le réarmement quotidien reste fait de son côté. */
+    fun estSilencieuse(context: Context, id: Int, instantMs: Long): Boolean {
+        if (id >= 100) return false
+        val brut = prefs(context).getString(CLE_EXCLUSIONS, null) ?: return false
+        return try {
+            val tableau = JSONArray(brut)
+            (0 until tableau.length()).any { i ->
+                val intervalle = tableau.optJSONArray(i)
+                    ?: return@any false
+                instantMs >= intervalle.optLong(0) &&
+                    instantMs < intervalle.optLong(1)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** PROCHAINE alarme armée (persistance) — alimente la notification
+     *  SENTINELLE : {titre, cible}. Quotidiennes → prochaine occurrence ;
+     *  ponctuelles → leur instant s'il est à venir. Null si rien d'armé. */
+    fun prochaineArmee(context: Context): JSONObject? {
+        val maintenant = System.currentTimeMillis()
+        var retenue: JSONObject? = null
+        var cibleRetenue = Long.MAX_VALUE
+        for (entree in lireListe(context)) {
+            val repetitionHeure = entree.optInt("rep_heure", -1)
+            val cible = if (repetitionHeure >= 0) {
+                prochaineOccurrence(
+                    repetitionHeure,
+                    entree.optInt("rep_minute", 0),
+                    maintenant,
+                )
+            } else {
+                val epoch = entree.optLong("epoch", 0L)
+                if (epoch <= maintenant) continue
+                epoch
+            }
+            if (cible < cibleRetenue) {
+                cibleRetenue = cible
+                retenue = JSONObject()
+                    .put("titre", entree.optString("titre", "Alarme"))
+                    .put("cible", cible)
+            }
+        }
+        return retenue
+    }
 
     // ── Persistance JSON (SharedPreferences) ────────────────────────────
 

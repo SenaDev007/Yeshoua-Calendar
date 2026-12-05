@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import com.yehiortech.horlogeceleste.alarme.AlarmeScheduler
+import com.yehiortech.horlogeceleste.alarme.AlarmeSentinelleService
 import com.yehiortech.horlogeceleste.alarme.AlarmeSonnerieService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -128,7 +129,13 @@ class MainActivity : FlutterActivity() {
             repetitionHeure, repetitionMinute,
         )
         if (perimee) return
+        // SOLENNITÉ (v1.0.27) : Shabbat / fête de l'Alliance en cours —
+        // l'alarme ordinaire fait silence au profit du shofar (le
+        // réarmement quotidien vient d'être fait ci-dessus). Marque de
+        // sonnerie posée : le filet de sécurité (+45 s) reste muet aussi.
+        val silencieuse = AlarmeScheduler.estSilencieuse(this, id, maintenant)
         AlarmeScheduler.marquerSonnerie(this, id)
+        if (silencieuse) return
 
         // SONNERIE — service de premier plan démarré depuis une activity
         // VIVANTE : toujours autorisé, même Android 12+/14+ (les
@@ -297,6 +304,43 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {
                             resultat.success(false)
                         }
+                    }
+                    "definirExclusions" -> {
+                        // SOLENNITÉS (v1.0.27) : intervalles [entrée, sortie)
+                        // des Shabbats/fêtes (ms) — les alarmes ordinaires
+                        // qui tombent dedans font silence au profit du
+                        // shofar (demande utilisateur).
+                        try {
+                            val arguments =
+                                appel.arguments() as? Map<*, *>
+                                    ?: emptyMap<Any, Any>()
+                            val brut =
+                                arguments["intervalles"] as? List<*>
+                                    ?: emptyList<Any>()
+                            val intervalles = brut.mapNotNull { element ->
+                                val pair = element as? List<*>
+                                    ?: return@mapNotNull null
+                                val debut =
+                                    (pair.getOrNull(0) as? Number)?.toLong()
+                                val fin =
+                                    (pair.getOrNull(1) as? Number)?.toLong()
+                                if (debut != null && fin != null) {
+                                    debut to fin
+                                } else {
+                                    null
+                                }
+                            }
+                            AlarmeScheduler.definirExclusions(this, intervalles)
+                            resultat.success(true)
+                        } catch (_: Exception) {
+                            resultat.success(false)
+                        }
+                    }
+                    "sentinelleActualiser" -> {
+                        // SENTINELLE (v1.0.27) : après chaque reprogrammation
+                        // Dart — le gardien de premier plan suit l'armement.
+                        AlarmeSentinelleService.actualiser(this)
+                        resultat.success(true)
                     }
                     else -> resultat.notImplemented()
                 }
